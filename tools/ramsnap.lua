@@ -5,6 +5,10 @@
 local dir = os.getenv("TEMP") or os.getenv("TMP") or os.getenv("TMPDIR") or "/tmp"
 local sep = package.config:sub(1, 1)
 local count = 0
+do  -- carry on numbering after snapshots already taken, so new ones don't overwrite them
+    local idx = io.open(dir .. sep .. "psiv_snaps.txt", "r")
+    if idx then for _ in idx:lines() do count = count + 1 end idx:close() end
+end
 
 local function read_ram()
     local ok, t = pcall(memory.read_bytes_as_array, 0, 0x10000, "68K RAM")
@@ -30,7 +34,7 @@ local function snap(label)
     print(string.format("Saved #%d %-8s frame %d -> %s", count, label, emu.framecount(), dir .. sep .. name))
 end
 
-local form = forms.newform(300, 400, "PSIV RAM snapshots")
+local form = forms.newform(300, 470, "PSIV RAM snapshots")
 local y = 10
 local function btn(caption, label)
     forms.button(form, caption, function() snap(label) end, 10, y, 270, 30)
@@ -42,8 +46,10 @@ btn("Final boss alive", "alive")
 btn("Final boss dying", "dying")
 btn("Other battle", "other")
 btn("Weapon Plant: before the boss", "wpbefore")
+btn("Weapon Plant: in the fight", "wpfight")
 btn("Weapon Plant: boss beaten", "wpafter")
 btn("Reshel: before the boss", "rebefore")
+btn("Reshel: in the fight", "refight")
 btn("Reshel: boss beaten", "reafter")
 print("PSIV RAM snapshots: ready. Files go to " .. dir)
 
