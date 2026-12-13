@@ -919,13 +919,23 @@ def run_window():
     window = webview.create_window("PSIV Auto-Tracker", DASHBOARD_URL, width=geo["width"], height=geo["height"],
                                    x=geo["x"], y=geo["y"], min_size=(800, 560), background_color="#000000")
 
+    # Keep track of the size and place as they change. Asking the window for them while it closes can hang it
+    # (on Linux the question waits for the window's own thread, which is busy closing).
+    def resized(width, height):
+        geo["width"], geo["height"] = width, height
+
+    def moved(x, y):
+        geo["x"], geo["y"] = x, y
+
     def remember(*_):
         try:
             with open(WINDOW_FILE, "w") as f:
-                json.dump({"width": window.width, "height": window.height, "x": window.x, "y": window.y}, f)
+                json.dump(geo, f)
         except Exception:
             pass
-    window.events.closing += remember
+    window.events.resized += resized
+    window.events.moved += moved
+    window.events.closed += remember
     icon = os.path.join(BASE_DIR, "tracker.png")
     if not os.path.exists(icon):
         icon = os.path.join(BASE_DIR, "tracker.ico")
