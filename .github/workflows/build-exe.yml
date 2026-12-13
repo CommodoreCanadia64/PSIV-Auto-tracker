@@ -74,4 +74,6 @@ jobs:
         with:
           name: PSIV Auto-Tracker ${{ github.ref_name }}
           body_path: RELEASE_NOTES.md
+          # a tag with a dash (v1.3.0-beta1) is published as a pre-release, never as the latest
+          prerelease: ${{ contains(github.ref_name, '-') }}
           files: out/*.zip
