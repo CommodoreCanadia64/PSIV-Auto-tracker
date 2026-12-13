@@ -1,11 +1,12 @@
 """
-PSIV Auto-Tracker :: bridge (RetroArch edition)
-  RetroArch network commands (UDP 55355) -> this bridge -> WebSocket -> browser
-  Replaces tracker.lua: this script reads the same RAM itself and builds the
-  same comma-separated sample line the Lua script used to write to /dev/shm.
-  Flask REST retained for hotkey latches.
+PSIV Auto-Tracker :: relay, for BizHawk or RetroArch
+  BizHawk:   tracker.lua -> WebSocket (ws://127.0.0.1:8765) -> this relay
+  RetroArch: this relay reads the RAM itself over RetroArch's network commands (UDP 55355)
+  Either way: this relay -> WebSocket -> the dashboard (served at http://127.0.0.1:8080/ too).
+  Both send the same comma-separated sample line; tracker.lua wins while it's connected.
+  Flask REST is kept for hotkey latches.
 
-  Run with --check to print what it reads, to confirm the RAM looks right.
+  Run with --check to print what it reads from RetroArch, to confirm the RAM looks right.
 """
 
 import argparse
@@ -58,6 +59,7 @@ remote_toggle_latch = False
 remote_reset_latch  = False
 
 last_sample_time    = 0.0
+last_lua_time       = 0.0     # when tracker.lua last sent a sample (BizHawk)
 memory_stable_since = None
 last_seen_parts     = []
 last_triggered_event = "None"
@@ -144,7 +146,7 @@ EMULATOR_TIMEOUT = 2.0  # Seconds without a RAM update = emulator disconnected
 def broadcast_state():
     global remote_toggle_latch, remote_reset_latch
     
-    # Check if BizHawk is actively writing to /dev/shm
+    # Is a game sending samples (tracker.lua, or RetroArch's RAM)?
     emulator_active = (time.time() - last_sample_time) < EMULATOR_TIMEOUT if last_sample_time > 0 else False
     
     with data_lock:
@@ -161,16 +163,31 @@ def broadcast_state():
 
 
 async def ws_handler(websocket, *_ignored):
-    global remote_toggle_latch, remote_reset_latch
-    ws_clients.add(websocket)
+    """Both tracker.lua and the browsers connect here. tracker.lua sends sample
+    lines ("12,0,0,...,3EF8"); a browser sends JSON commands ({"cmd": "reset"})."""
+    global remote_toggle_latch, remote_reset_latch, last_lua_time
+    is_game = False
     try:
         with data_lock:
             snapshot = dict(game_data)
-        # Include the emulator status so the light is right as soon as the
-        # page connects, not only after the next change in the game.
         snapshot["Emulator_Connected"] = emulator_is_active()
+        ws_clients.add(websocket)
         await websocket.send(json.dumps(snapshot))
         async for message in websocket:
+            if isinstance(message, bytes):
+                message = message.decode(errors="replace")
+            message = message.strip()
+            if not message:
+                continue
+            if not message.startswith("{"):
+                if not is_game:
+                    # the first sample: this is tracker.lua, not a browser
+                    is_game = True
+                    ws_clients.discard(websocket)
+                    print("\n[ BIZHAWK ] tracker.lua connected")
+                last_lua_time = time.time()
+                handle_sample(message)
+                continue
             try:
                 msg = json.loads(message)
             except ValueError:
@@ -187,6 +204,8 @@ async def ws_handler(websocket, *_ignored):
         pass
     finally:
         ws_clients.discard(websocket)
+        if is_game:
+            print("\n[ BIZHAWK ] tracker.lua disconnected")
 
 
 def run_ws_server():
@@ -637,23 +656,33 @@ def build_sample_line(ra):
     return ",".join(str(v) for v in fields) + f",{map_pointer:04X}"
 
 
+def lua_active():
+    return last_lua_time > 0 and (time.time() - last_lua_time) < EMULATOR_TIMEOUT
+
+
 def retroarch_ram_watcher():
+    """Reads the game from RetroArch, unless tracker.lua (BizHawk) is sending."""
     global warmup_until
     warmup_until = time.time() + WARMUP_SECONDS
-    print(f"[ RETROARCH ] Polling {RETROARCH_HOST}:{RETROARCH_PORT} "
-          f"every {POLL_INTERVAL}s...")
     ra = RetroArchRAM()
-    waiting_msg_shown = False
+    connected = False
     while True:
+        if lua_active():
+            if connected:
+                ra.reset(); connected = False
+            time.sleep(0.5)
+            continue
         try:
             handle_sample(build_sample_line(ra))
-            waiting_msg_shown = False
-        except (IOError, OSError, socket.timeout, ValueError) as exc:
-            # RetroArch closed, in the menu with no game, or core not ready
+            if not connected:
+                connected = True
+                print("\n[ RETROARCH ] Reading the game from RetroArch")
+        except (IOError, OSError, socket.timeout, ValueError):
+            # RetroArch not running, in its menu, or Network Commands off: try again shortly
             ra.reset()
-            if not waiting_msg_shown:
-                print(f"\n[ RETROARCH ] Waiting for a running game ({exc})")
-                waiting_msg_shown = True
+            if connected:
+                connected = False
+                print("\n[ RETROARCH ] Lost RetroArch, waiting...")
             time.sleep(RECONNECT_DELAY)
             continue
         except Exception as exc:
@@ -711,7 +740,7 @@ def run_check():
     if pa and not pb:
         print(f"Result: A is right. SWAP_BYTES = {cur} (current reading).")
     elif pb and not pa:
-        print(f"Result: B is right. Set SWAP_BYTES = {alt} in relay_retroarch.py.")
+        print(f"Result: B is right. Set SWAP_BYTES = {alt} in relay.py.")
     else:
         print("Result: can't tell from the item list (an even number of items).")
         print("Pick up or drop one item, or stand in a town you've visited")
@@ -791,11 +820,39 @@ def remote_reset():
     return jsonify({"status": "success"}), 200
 
 
+# -------------------------------------------------------------------- tray
+def run_tray():
+    """A tray icon with Restart and Quit. Returns False if there's no tray here."""
+    try:
+        import pystray
+        from PIL import Image
+    except ImportError:
+        return False
+    try:
+        image = Image.open(os.path.join(BASE_DIR, "tracker.ico"))
+    except Exception:
+        image = Image.new("RGB", (64, 64), color=(0, 229, 255))
+
+    def restart(icon, item):
+        perform_reset()
+        icon.stop()
+        os.execl(sys.executable, sys.executable, *sys.argv)
+
+    menu = (pystray.MenuItem("Restart", restart),
+            pystray.MenuItem("Quit", lambda i, j: os._exit(0)))
+    try:
+        pystray.Icon("PSIV_Tracker", image, "PSIV Auto-Tracker", menu).run()
+        return True
+    except Exception as exc:
+        print(f"[ TRAY ] No tray icon ({exc}); running in this window.")
+        return False
+
+
 # -------------------------------------------------------------------- main
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="PSIV tracker bridge for RetroArch")
+    parser = argparse.ArgumentParser(description="PSIV Auto-Tracker relay for BizHawk or RetroArch")
     parser.add_argument("--check", action="store_true",
-                        help="read RAM once, print it, and exit")
+                        help="read RetroArch's RAM once, print it, and exit")
     args = parser.parse_args()
     if args.check:
         run_check()
@@ -816,7 +873,7 @@ if __name__ == "__main__":
     if busy:
         ports = " and ".join(str(p) for p in busy)
         print(f"[ ERROR ] Port {ports} already in use by another program.")
-        print("          Usually that's the old bridge (relay_sniffer.py) still running.")
+        print("          Usually that's another copy of the relay still running.")
         print("          See what's using it with:  ss -ltnp | grep -E ':8080|:8765'")
         print("          Stop it, then start this bridge again.")
         sys.exit(1)
@@ -829,10 +886,12 @@ if __name__ == "__main__":
         daemon=True,
     ).start()
 
-    # Keep the main thread alive so daemon threads don't die instantly
-    print("[ MAIN ] All background threads started. Bridge running...", flush=True)
-    try:
-        while True:
-            time.sleep(1)
-    except KeyboardInterrupt:
-        print("\n[ SHUTDOWN ] Exiting gracefully...")
+    print(f"[ MAIN ] Relay running. BizHawk: run tracker.lua. RetroArch: turn on Network Commands.", flush=True)
+    print(f"[ MAIN ] Dashboard: http://{HTTP_HOST}:{HTTP_PORT}/", flush=True)
+
+    if not run_tray():
+        try:
+            while True:
+                time.sleep(1)
+        except KeyboardInterrupt:
+            print("\n[ SHUTDOWN ] Exiting gracefully...")

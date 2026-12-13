@@ -8,46 +8,35 @@ lights up a dashboard for you, so you can focus on the run while it handles the 
 
 ## How it works
 
-It has three parts:
-
 | Part | What it does |
 |---|---|
-| `tracker.lua` | runs inside BizHawk and reads the game's memory (RetroArch's relay reads it directly instead) |
-| The relay (an .exe on Windows, a Python script on Linux) | sits in the system tray and passes that data on |
-| [The dashboard](https://commodorecanadia64.github.io/PSIV-Auto-tracker/) | a web page showing your items, rings and dungeons, with an OLED-friendly high-contrast HUD |
+| The relay (`PSIV-Auto-Tracker.exe` on Windows, `relay.py` on Linux) | reads your game and streams your progress live to the dashboard. The same relay works for both emulators |
+| `tracker.lua` | **BizHawk only:** runs in BizHawk and sends the game's memory to the relay over a WebSocket |
+| The dashboard | your items, rings and dungeons, with an OLED-friendly high-contrast HUD: [on the web](https://commodorecanadia64.github.io/PSIV-Auto-tracker/), or served by the relay at http://127.0.0.1:8080/ |
+
+With **RetroArch**, no Lua is needed: the relay asks RetroArch for the game's memory itself.
 
 ## Requirements
 
 - **BizHawk 2.11** with the **Gens+** core, or **RetroArch** with the **Genesis Plus GX** core
-- Windows, or Linux with Python 3 (the Windows downloads need nothing else)
+- Windows, or Linux with Python 3 (the Windows download needs nothing else)
 
 ## Setup
 
-From the [latest release](https://github.com/CommodoreCanadia64/PSIV-Auto-tracker/releases/latest), download the
-zip for your emulator and system, and unzip it:
+1. From the [latest release](https://github.com/CommodoreCanadia64/PSIV-Auto-tracker/releases/latest), download
+   `PSIV-Auto-Tracker-Windows.zip` or `PSIV-Auto-Tracker-Linux.zip`, and unzip it.
+2. Start the relay from that folder and leave it running while you play:
+   - Windows: `PSIV-Auto-Tracker.exe`
+   - Linux: `./start_linux.sh` (the first run installs what it needs)
+3. Connect your emulator:
+   - **BizHawk:** open the Lua Console and run `tracker.lua`. It connects to the relay on its own, and reconnects
+     if the relay restarts.
+   - **RetroArch:** use the Genesis Plus GX core and turn on **Settings › Network › Network Commands** (port 55355).
+     Skip `tracker.lua`. More in [RETROARCH.md](RETROARCH.md), including a `--check` to test the connection.
+4. Open the [dashboard](https://commodorecanadia64.github.io/PSIV-Auto-tracker/), or **http://127.0.0.1:8080/** (the
+   relay's own copy, handy if your browser won't let the website reach your PC).
 
-| | Windows | Linux |
-|---|---|---|
-| **BizHawk** | `PSIV-Auto-Tracker-BizHawk-Windows.zip` | `PSIV-Auto-Tracker-BizHawk-Linux.zip` |
-| **RetroArch** | `PSIV-Auto-Tracker-RetroArch-Windows.zip` | `PSIV-Auto-Tracker-RetroArch-Linux.zip` |
-
-### BizHawk
-1. Start the relay from the unzipped folder:
-   - Windows: `PSIV-Auto-Tracker.exe` (it runs in the system tray)
-   - Linux: `./start_linux.sh` (the first run installs what it needs; needs Python 3)
-2. In BizHawk, open the Lua Console and run `tracker.lua` **from that same folder**.
-3. Open the [dashboard](https://commodorecanadia64.github.io/PSIV-Auto-tracker/).
-
-### RetroArch
-1. In RetroArch, use the **Genesis Plus GX** core and turn on **Settings › Network › Network Commands** (port 55355).
-2. Start the relay from the unzipped folder. No Lua script is needed:
-   - Windows: `PSIV-Auto-Tracker-RetroArch.exe`
-   - Linux: `./start_linux.sh` (the first run installs what it needs; needs Python 3)
-3. Open **http://127.0.0.1:8080/**. The relay serves its own copy of the dashboard.
-
-More in [retroarch/README.md](retroarch/README.md), including a `--check` to test the connection.
-
-**Connected?** A green LED at the top left of the dashboard means it's talking to the relay.
+**Connected?** A green LED at the top left of the dashboard means the relay is reading your game.
 
 ## How to use it
 
@@ -64,14 +53,15 @@ More in [retroarch/README.md](retroarch/README.md), including a `--check` to tes
 
 ## Building it yourself
 
-Pushing a version tag builds the Windows apps and publishes a release with the four zips:
+Pushing a version tag builds the Windows app and publishes a release with both zips:
 
 ```
-git tag v1.3.0
-git push origin v1.3.0
+git tag v1.4.0
+git push origin v1.4.0
 ```
 
-To run the relay from source: `pip install -r requirements.txt`, then `python relay_sniffer.py`.
+To run the relay from source: `pip install -r requirements.txt`, then `python relay.py` (or `run_from_source.bat`
+on Windows).
 
 ## Credits
 

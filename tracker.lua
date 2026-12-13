@@ -21,7 +21,40 @@ local character_equip_slots = {
     0xFFFA4C, 0xFFFA4D, 0xFFFA4E, 0xFFFA4F   -- Seth
 }
 
-local data_filename = "data.txt"
+-- Sends the game state to the tracker relay over a WebSocket (no more data.txt).
+local RELAY_URL   = "ws://127.0.0.1:8765"
+local SEND_EVERY  = 6      -- frames between samples: 10 a second at 60 fps
+local RETRY_EVERY = 120    -- frames between reconnect tries: about 2 seconds
+local WS_OPEN     = 2      -- WebSocket state "Open" in comm.ws_get_status
+
+if not (comm and comm.ws_open) then
+    error("This BizHawk has no WebSocket support (comm.ws_open). Please use BizHawk 2.11.")
+end
+
+local ws, next_try, was_open = nil, 0, false
+
+local function relay_open()
+    if ws == nil then return false end
+    local ok, state = pcall(comm.ws_get_status, ws)
+    return ok and state == WS_OPEN
+end
+
+-- Connects (or reconnects) to the relay; never stops the script if it isn't running.
+local function ensure_relay()
+    if relay_open() then
+        if not was_open then print("PSIV tracker: connected to the relay"); was_open = true end
+        return true
+    end
+    if was_open then print("PSIV tracker: lost the relay, retrying..."); was_open = false end
+    if emu.framecount() < next_try then return false end
+    next_try = emu.framecount() + RETRY_EVERY
+    if ws ~= nil then pcall(comm.ws_close, ws, 1000, "reconnect"); ws = nil end
+    local ok, id = pcall(comm.ws_open, RELAY_URL)
+    if ok and id then ws = id end
+    return relay_open()
+end
+
+print("PSIV tracker: sending to " .. RELAY_URL .. " (start the relay if it isn't running)")
 
 local IDs = {
     amber = 0x8A, hydro = 0x98, digger = 0x97, sword = 0x77, 
@@ -31,6 +64,7 @@ local IDs = {
 }
 
 while true do
+  if emu.framecount() % SEND_EVERY == 0 and ensure_relay() then
     local res = { amber=0, hydro=0, digger=0, sword=0, aero=0, alsh=0, torch=0, wand=0, 
                   sapphire=0, plate=0, vahal=0, machine=0, mantle=0, p_ring=0, m_ring=0, 
                   d_ring=0, r_ring=0, a_ring=0, mahlay=0 }
@@ -64,18 +98,15 @@ while true do
     local world = memory.read_u8(world_index_addr)
     local map_pointer = memory.read_u16_be(map_pointer_addr)
 
-    local file = io.open(data_filename, "w")
-    if file then
-        local out = string.format("%d,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%04X", 
-            world, 
-            table.concat(q_flags, ","), 
-            table.concat(c_flags, ","),
-            res.amber, res.hydro, res.digger, res.sword, res.aero, res.alsh, res.torch, 
-            res.wand, res.sapphire, res.plate, res.vahal, res.machine, res.mantle,
-            res.p_ring, res.m_ring, res.d_ring, res.r_ring, res.a_ring, res.mahlay,
-            map_pointer)
-        file:write(out)
-        file:close()
-    end
+    local out = string.format("%d,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%04X",
+        world,
+        table.concat(q_flags, ","),
+        table.concat(c_flags, ","),
+        res.amber, res.hydro, res.digger, res.sword, res.aero, res.alsh, res.torch,
+        res.wand, res.sapphire, res.plate, res.vahal, res.machine, res.mantle,
+        res.p_ring, res.m_ring, res.d_ring, res.r_ring, res.a_ring, res.mahlay,
+        map_pointer)
+    if not pcall(comm.ws_send, ws, out, true) then was_open = relay_open() end
+  end
     emu.frameadvance()
 end

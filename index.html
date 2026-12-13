@@ -1370,38 +1370,98 @@ function switchMap(target, btn) {
 }
 
 async function startAutotracker() {
+    connectWebSocket();
+}
+
+function getBridgeHost() {
+    // When served from Flask (http://127.0.0.1:8080/) use the page's own host.
+    // From GitHub Pages, fall back to the local machine.
+    const h = location.hostname;
+    return (h === '127.0.0.1' || h === 'localhost') ? h : '127.0.0.1';
+}
+
+function sendCommand(cmd) {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ cmd: cmd }));
+        return true;
+    }
+    return false;
+}
+
+let ws = null;
+let wsRetry = 1000;
+let saveDebounce = null;
+
+function connectWebSocket() {
     const led = document.getElementById('status-led');
     const statusText = document.getElementById('status-text');
-    
-    setInterval(async () => {
-        try {
-            const response = await fetch('http://localhost:8080/data');
-            if (response.ok) {
-                const newData = await response.json();
-                
-                if (newData["Remote_Toggle"] === true) toggleTimer();
-                if (newData["Remote_Reset"] === true) resetTimer();
 
-                let changed = false;
-                for (let key in newData) {
-                    if (key === "Remote_Toggle" || key === "Remote_Reset") continue;
-                    if (localStorage.getItem('persistent_' + key) === 'true') newData[key] = true;
-                    if (newData[key] === true) localStorage.setItem('persistent_' + key, 'true');
-                    if (state[key] !== newData[key]) {
-                        state[key] = newData[key];
-                        changed = true;
-                    }
-                }
-                
-                led.classList.add('connected');
-                statusText.innerText = "Connected";
-                if (changed) save();
-            }
-        } catch (err) {
+    try {
+        ws = new WebSocket(`ws://${getBridgeHost()}:8765`);
+    } catch (err) {
+        scheduleReconnect();
+        return;
+    }
+
+    ws.onopen = () => {
+        wsRetry = 1000;
+        // WebSocket is open, but wait for payload to confirm emulator liveness
+    };
+
+    ws.onmessage = (event) => {
+        let payload;
+        try { payload = JSON.parse(event.data); } catch (err) { return; }
+
+        // Update status LED based on full chain connection state
+        if (payload.Emulator_Connected === true) {
+            led.classList.add('connected');
+            led.classList.remove('paused');
+            statusText.innerText = 'Connected';
+        } else {
             led.classList.remove('connected');
-            statusText.innerText = "Disconnected";
+            led.classList.add('paused');
+            statusText.innerText = 'Disconnected';
         }
-    }, 500);
+
+        applyGameData(payload);
+    };
+
+    ws.onclose = () => {
+        led.classList.remove('connected');
+        led.classList.remove('paused');
+        statusText.innerText = 'Disconnected';
+        scheduleReconnect();
+    };
+
+    ws.onerror = () => { try { ws.close(); } catch (err) {} };
+}
+
+function scheduleReconnect() {
+    setTimeout(connectWebSocket, wsRetry);
+    wsRetry = Math.min(wsRetry * 2, 10000);
+}
+
+function applyGameData(newData) {
+    if (newData['Remote_Toggle'] === true) toggleTimer();
+    if (newData['Remote_Reset'] === true) resetTimer();
+
+    let changed = false;
+    for (const key in newData) {
+        if (key === 'Remote_Toggle' || key === 'Remote_Reset') continue;
+        if (localStorage.getItem('persistent_' + key) === 'true') newData[key] = true;
+        if (newData[key] === true) localStorage.setItem('persistent_' + key, 'true');
+        if (state[key] !== newData[key]) {
+            state[key] = newData[key];
+            changed = true;
+        }
+    }
+
+    if (changed) debouncedSave();
+}
+
+function debouncedSave() {
+    clearTimeout(saveDebounce);
+    saveDebounce = setTimeout(save, 120);
 }
 
 function save() { 
@@ -1597,12 +1657,14 @@ async function resetTracker() {
         return;
     }
 
-    try {
-        await fetch('http://localhost:8080/reset', {
-            method: 'POST'
-        });
-    } catch (err) {
-        console.error("Could not reach Python sniffer for reset:", err);
+    // Reset the bridge over the WebSocket first (no CORS involved);
+    // fall back to fetch if the socket isn't up.
+    if (!sendCommand('reset')) {
+        try {
+            await fetch(`http://${getBridgeHost()}:8080/reset`, { method: 'POST' });
+        } catch (err) {
+            console.error("Could not reach Python sniffer for reset:", err);
+        }
     }
 
     ringHuntActive = false;

@@ -1,10 +1,11 @@
-# PSIV Auto-Tracker: RetroArch version
+# Using the tracker with RetroArch
 
-The same tracker, for **RetroArch** instead of BizHawk. No Lua script is needed: the relay asks RetroArch for the
-game's memory itself, over RetroArch's network commands, and reads the same addresses as `tracker.lua`.
+The same relay works for BizHawk and RetroArch. With RetroArch, no Lua script is needed: the relay asks RetroArch for
+the game's memory itself, over RetroArch's network commands, and reads the same addresses as `tracker.lua`. If
+`tracker.lua` (BizHawk) is connected, the relay uses that instead.
 
 ```
-RetroArch (UDP 55355) -> relay_retroarch.py -> your browser (http://127.0.0.1:8080/)
+RetroArch (UDP 55355) -> the relay -> your browser (http://127.0.0.1:8080/)
 ```
 
 ## 1. Set up RetroArch
@@ -21,24 +22,24 @@ RetroArch (UDP 55355) -> relay_retroarch.py -> your browser (http://127.0.0.1:80
 
 ## 2. Start the relay
 
-- **Windows:** run `PSIV-Auto-Tracker-RetroArch.exe`. Nothing else to install.
+- **Windows:** run `PSIV-Auto-Tracker.exe`. Nothing else to install.
 - **Linux:** run `./start_linux.sh`. The first run installs what it needs (Python 3).
 
 Then open **http://127.0.0.1:8080/**. The relay can start before or after RetroArch. If RetroArch closes or goes back
-to its menu, the relay waits and reconnects on its own. Keep its window open while playing.
+to its menu, the relay waits and picks the game up again on its own.
 
 ## 3. First-time check
 
 Start RetroArch, load the game and get past the title screen. Then, in the unzipped folder, run:
 
-- Windows (in a Command Prompt): `PSIV-Auto-Tracker-RetroArch.exe --check`
+- Windows (in a Command Prompt): `PSIV-Auto-Tracker.exe --check`
 - Linux: `./start_linux.sh --check`
 
 It prints the items it sees in your inventory and the map pointer. If the items look wrong, the byte order guess is
-off. On Linux, open `relay_retroarch.py` and set `SWAP_BYTES = True` (or `False`) near the top, then check again.
-On Windows, tell us in an issue: the setting is built into the .exe.
+off. On Linux, open `relay.py` and set `SWAP_BYTES = True` (or `False`) near the top, then check again. On Windows,
+please open an issue: the setting is built into the .exe.
 
-## Settings (top of `relay_retroarch.py`, Linux or running from source)
+## Settings (top of `relay.py`, Linux or running from source)
 
 | Setting | Default | Meaning |
 |---|---|---|

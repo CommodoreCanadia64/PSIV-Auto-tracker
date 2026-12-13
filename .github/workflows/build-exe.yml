@@ -1,8 +1,8 @@
 name: Build and release
 
-# Every push to main checks the Windows apps still build.
-# Pushing a version tag (git tag v1.3.0 && git push origin v1.3.0) also publishes a release with four zips:
-# BizHawk and RetroArch, each for Windows and Linux.
+# Every push to main checks the Windows app still builds.
+# Pushing a version tag (git tag v1.4.0 && git push origin v1.4.0) also publishes a release with two zips,
+# Windows and Linux. Each works with BizHawk (run tracker.lua) or RetroArch (no Lua needed).
 on:
   push:
     branches: [main]
@@ -25,25 +25,19 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install pyinstaller -r requirements.txt -r retroarch/requirements.txt
+          pip install pyinstaller -r requirements.txt
 
-      - name: Build the BizHawk relay (tray app)
+      - name: Build the relay
         run: >
-          pyinstaller --onefile --noconsole
+          pyinstaller --onefile --icon tracker.ico
           --hidden-import=pystray --hidden-import=pystray._win32 --hidden-import=PIL --hidden-import=flask
-          --name "PSIV-Auto-Tracker" relay_sniffer.py
-
-      - name: Build the RetroArch relay (console app)
-        run: >
-          pyinstaller --onefile --collect-submodules websockets
-          --name "PSIV-Auto-Tracker-RetroArch" retroarch/relay_retroarch.py
+          --collect-submodules websockets
+          --name "PSIV-Auto-Tracker" relay.py
 
       - uses: actions/upload-artifact@v4
         with:
           name: PSIV-Auto-Tracker-Windows
-          path: |
-            dist/PSIV-Auto-Tracker.exe
-            dist/PSIV-Auto-Tracker-RetroArch.exe
+          path: dist/PSIV-Auto-Tracker.exe
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -57,14 +51,13 @@ jobs:
           name: PSIV-Auto-Tracker-Windows
           path: exe
 
-      - name: Pack the four downloads
+      - name: Pack the downloads
         run: |
           mkdir -p out
           pack() { name=$1; shift; mkdir -p "$name"; cp -r "$@" "$name"/; zip -qr "out/$name.zip" "$name"; }
-          pack PSIV-Auto-Tracker-BizHawk-Windows   exe/PSIV-Auto-Tracker.exe tracker.lua retroarch/tracker.ico
-          pack PSIV-Auto-Tracker-BizHawk-Linux     relay_sniffer.py requirements.txt start_linux.sh tracker.lua retroarch/tracker.ico
-          pack PSIV-Auto-Tracker-RetroArch-Windows exe/PSIV-Auto-Tracker-RetroArch.exe retroarch/index.html retroarch/tracker.ico retroarch/README.md images maps
-          pack PSIV-Auto-Tracker-RetroArch-Linux   retroarch/relay_retroarch.py retroarch/requirements.txt retroarch/start_linux.sh retroarch/index.html retroarch/tracker.ico retroarch/README.md images maps
+          common="tracker.lua index.html images maps tracker.ico README.md RETROARCH.md"
+          pack PSIV-Auto-Tracker-Windows exe/PSIV-Auto-Tracker.exe $common
+          pack PSIV-Auto-Tracker-Linux   relay.py requirements.txt start_linux.sh $common
           ls -la out
 
       - name: Publish the release
