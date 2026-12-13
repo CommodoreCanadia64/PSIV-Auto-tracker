@@ -21,25 +21,24 @@ RetroArch (UDP 55355) -> relay_retroarch.py -> your browser (http://127.0.0.1:80
 
 ## 2. Start the relay
 
-You need Python 3.
-
-- **Linux:** run `./start_linux.sh`. The first run installs what it needs.
-- **Windows:** double-click `start_windows.bat`.
+- **Windows:** run `PSIV-Auto-Tracker-RetroArch.exe`. Nothing else to install.
+- **Linux:** run `./start_linux.sh`. The first run installs what it needs (Python 3).
 
 Then open **http://127.0.0.1:8080/**. The relay can start before or after RetroArch. If RetroArch closes or goes back
-to its menu, the relay waits and reconnects on its own.
+to its menu, the relay waits and reconnects on its own. Keep its window open while playing.
 
 ## 3. First-time check
 
-Start RetroArch, load the game and get past the title screen. Then run:
+Start RetroArch, load the game and get past the title screen. Then, in the unzipped folder, run:
 
+- Windows (in a Command Prompt): `PSIV-Auto-Tracker-RetroArch.exe --check`
 - Linux: `./start_linux.sh --check`
-- Windows: `python relay_retroarch.py --check`
 
 It prints the items it sees in your inventory and the map pointer. If the items look wrong, the byte order guess is
-off: open `relay_retroarch.py`, set `SWAP_BYTES = True` (or `False`) near the top, and run the check again.
+off. On Linux, open `relay_retroarch.py` and set `SWAP_BYTES = True` (or `False`) near the top, then check again.
+On Windows, tell us in an issue: the setting is built into the .exe.
 
-## Settings (top of `relay_retroarch.py`)
+## Settings (top of `relay_retroarch.py`, Linux or running from source)
 
 | Setting | Default | Meaning |
 |---|---|---|

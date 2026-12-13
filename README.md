@@ -12,37 +12,38 @@ It has three parts:
 
 | Part | What it does |
 |---|---|
-| `tracker.lua` | runs inside BizHawk and reads the game's memory |
-| The relay (`PSIV-Auto-Tracker.exe` on Windows, a Python script on Linux) | sits in the system tray and passes that data on |
+| `tracker.lua` | runs inside BizHawk and reads the game's memory (RetroArch's relay reads it directly instead) |
+| The relay (an .exe on Windows, a Python script on Linux) | sits in the system tray and passes that data on |
 | [The dashboard](https://commodorecanadia64.github.io/PSIV-Auto-tracker/) | a web page showing your items, rings and dungeons, with an OLED-friendly high-contrast HUD |
 
 ## Requirements
 
 - **BizHawk 2.11** with the **Gens+** core, or **RetroArch** with the **Genesis Plus GX** core
-- Windows, or Linux with Python 3
+- Windows, or Linux with Python 3 (the Windows downloads need nothing else)
 
 ## Setup
 
-### Windows
-1. From the [latest release](https://github.com/CommodoreCanadia64/PSIV-Auto-tracker/releases/latest), download
-   `PSIV-Auto-Tracker.exe` and `tracker.lua`, and put them **in the same folder**.
-2. Start `PSIV-Auto-Tracker.exe`. It runs in the system tray.
-3. In BizHawk, open the Lua Console and run `tracker.lua`.
-4. Open the [dashboard](https://commodorecanadia64.github.io/PSIV-Auto-tracker/).
+From the [latest release](https://github.com/CommodoreCanadia64/PSIV-Auto-tracker/releases/latest), download the
+zip for your emulator and system, and unzip it:
 
-### Linux
-1. Download `PSIV-Auto-Tracker-Linux.zip` from the
-   [latest release](https://github.com/CommodoreCanadia64/PSIV-Auto-tracker/releases/latest) and unzip it.
-2. Run `./start_linux.sh` in that folder. The first run installs what it needs.
-3. In BizHawk, open the Lua Console and run `tracker.lua` from the same folder.
-4. Open the [dashboard](https://commodorecanadia64.github.io/PSIV-Auto-tracker/).
+| | Windows | Linux |
+|---|---|---|
+| **BizHawk** | `PSIV-Auto-Tracker-BizHawk-Windows.zip` | `PSIV-Auto-Tracker-BizHawk-Linux.zip` |
+| **RetroArch** | `PSIV-Auto-Tracker-RetroArch-Windows.zip` | `PSIV-Auto-Tracker-RetroArch-Linux.zip` |
+
+### BizHawk
+1. Start the relay from the unzipped folder:
+   - Windows: `PSIV-Auto-Tracker.exe` (it runs in the system tray)
+   - Linux: `./start_linux.sh` (the first run installs what it needs; needs Python 3)
+2. In BizHawk, open the Lua Console and run `tracker.lua` **from that same folder**.
+3. Open the [dashboard](https://commodorecanadia64.github.io/PSIV-Auto-tracker/).
 
 ### RetroArch
-1. Download `PSIV-Auto-Tracker-RetroArch.zip` from the
-   [latest release](https://github.com/CommodoreCanadia64/PSIV-Auto-tracker/releases/latest) and unzip it.
-2. In RetroArch, turn on **Settings › Network › Network Commands** (port 55355) and use the Genesis Plus GX core.
-3. Start the relay: `./start_linux.sh` on Linux, or `start_windows.bat` on Windows. No Lua script is needed.
-4. Open **http://127.0.0.1:8080/**. The relay serves its own copy of the dashboard.
+1. In RetroArch, use the **Genesis Plus GX** core and turn on **Settings › Network › Network Commands** (port 55355).
+2. Start the relay from the unzipped folder. No Lua script is needed:
+   - Windows: `PSIV-Auto-Tracker-RetroArch.exe`
+   - Linux: `./start_linux.sh` (the first run installs what it needs; needs Python 3)
+3. Open **http://127.0.0.1:8080/**. The relay serves its own copy of the dashboard.
 
 More in [retroarch/README.md](retroarch/README.md), including a `--check` to test the connection.
 
@@ -63,11 +64,11 @@ More in [retroarch/README.md](retroarch/README.md), including a `--check` to tes
 
 ## Building it yourself
 
-Pushing a version tag builds the Windows app and publishes a release with the downloads:
+Pushing a version tag builds the Windows apps and publishes a release with the four zips:
 
 ```
-git tag v1.1.0
-git push origin v1.1.0
+git tag v1.3.0
+git push origin v1.3.0
 ```
 
 To run the relay from source: `pip install -r requirements.txt`, then `python relay_sniffer.py`.
