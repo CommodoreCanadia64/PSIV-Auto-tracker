@@ -1799,6 +1799,9 @@ window.onload = () => {
 };
     </script>
 
+<!-- The app's version, small in the bottom-right corner -->
+<div id="app-version" style="position:fixed;right:8px;bottom:5px;z-index:9998;font:11px sans-serif;color:#6f8f96;
+     opacity:0.75;pointer-events:none;user-select:none"></div>
 <!-- Update bar: the tracker app checks GitHub for a newer release and offers to update itself -->
 <div id="update-bar" style="display:none;position:fixed;top:0;left:0;right:0;z-index:9999;background:#06222a;
      border-bottom:1px solid #00e5ff;color:#e8fbff;font:14px/1.4 sans-serif;padding:8px 14px;text-align:center">
@@ -1856,6 +1859,11 @@ window.onload = () => {
         }, 1000);
     };
     later.onclick = () => { dismissed = true; bar.style.display = 'none'; };
+    (async function showVersion() {
+        const s = await status();
+        document.getElementById('app-version').textContent = s ? s.current : '';
+        if (!s) setTimeout(showVersion, 5000);           // the app isn't up yet: try again shortly
+    })();
     setTimeout(check, 3000);                 // give the app a moment to ask GitHub
     setInterval(check, 30 * 60 * 1000);      // and look again every half hour
 })();
