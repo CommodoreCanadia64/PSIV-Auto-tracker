@@ -1116,9 +1116,68 @@ def pick(kind):
     return got[0] if got else None
 
 
+def _read_binary_vdf(data):
+    """Steam's shortcuts.vdf (binary VDF): nested maps of strings and 32-bit numbers."""
+    pos = 0
+
+    def cstr():
+        nonlocal pos
+        end = data.index(b"\0", pos)
+        s = data[pos:end].decode("utf-8", errors="replace")
+        pos = end + 1
+        return s
+
+    def read_map():
+        nonlocal pos
+        out = {}
+        while pos < len(data):
+            kind = data[pos]
+            pos += 1
+            if kind == 0x08:
+                return out
+            key = cstr()
+            if kind == 0x00:
+                out[key] = read_map()
+            elif kind == 0x01:
+                out[key] = cstr()
+            elif kind == 0x02:
+                out[key] = int.from_bytes(data[pos:pos + 4], "little", signed=False)
+                pos += 4
+            else:
+                raise ValueError(f"unknown VDF type {kind}")
+        return out
+
+    return read_map()
+
+
+def steam_game_for(exe):
+    """If this .exe is one of the user's non-Steam games in Steam, Steam's launch link for it, else None."""
+    exe_norm = os.path.realpath(exe)
+    homes = [os.path.expanduser(p) for p in ("~/.steam/steam", "~/.local/share/Steam",
+                                             "~/.var/app/com.valvesoftware.Steam/.local/share/Steam")]
+    for home in homes:
+        userdata = os.path.join(home, "userdata")
+        if not os.path.isdir(userdata):
+            continue
+        for user in os.listdir(userdata):
+            vdf = os.path.join(userdata, user, "config", "shortcuts.vdf")
+            try:
+                with open(vdf, "rb") as f:
+                    tree = _read_binary_vdf(f.read())
+            except (OSError, ValueError):
+                continue
+            for entry in (tree.get("shortcuts") or {}).values():
+                fields = {k.lower(): v for k, v in entry.items()}
+                target = str(fields.get("exe", "")).strip().strip('"')
+                if target and os.path.realpath(target) == exe_norm and "appid" in fields:
+                    game_id = ((fields["appid"] & 0xFFFFFFFF) << 32) | 0x02000000
+                    return f"steam://rungameid/{game_id}"
+    return None
+
+
 def launch_command(path):
-    """How to open what was picked: an .exe (Windows directly, Linux through Wine), a .desktop shortcut (Steam's,
-    run the way Steam would), or anything runnable."""
+    """How to open what was picked: an .exe (Windows directly; Linux through Steam if it's one of your non-Steam
+    games there, else Wine), a .desktop shortcut (Steam's, run the way Steam would), or anything runnable."""
     if path.endswith(".desktop"):
         exec_line = ""
         with open(path, encoding="utf-8", errors="replace") as f:
@@ -1128,7 +1187,13 @@ def launch_command(path):
                     break
         return [a for a in shlex.split(exec_line) if not (len(a) == 2 and a.startswith("%"))]
     if path.lower().endswith(".exe") and os.name != "nt":
-        return ["wine", path]
+        link = steam_game_for(path)
+        if link:
+            return ["steam", link] if shutil.which("steam") else ["xdg-open", link]
+        if shutil.which("wine"):
+            return ["wine", path]
+        raise RuntimeError("Steam doesn't list this .exe as a non-Steam game, and Wine isn't installed. Add it to "
+                           "Steam (Games › Add a Non-Steam Game), or pick its Steam desktop shortcut instead.")
     return [path]
 
 
