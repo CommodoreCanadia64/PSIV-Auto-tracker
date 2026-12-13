@@ -21,66 +21,45 @@ local character_equip_slots = {
     0xFFFA4C, 0xFFFA4D, 0xFFFA4E, 0xFFFA4F   -- Seth
 }
 
--- Sends the game state to the tracker app (no more data.txt), about 10 times a second.
--- BizHawk's socket functions (comm.socketServer*) make a TCP connection to the app on port 8766. A BizHawk that has
--- WebSocket functions instead (comm.ws_*) uses those, on port 8765.
-local RELAY_IP    = "127.0.0.1"
-local RELAY_PORT  = 8766                    -- TCP, for comm.socketServer*
-local RELAY_URL   = "ws://127.0.0.1:8765"   -- WebSocket, for comm.ws_*
-local SEND_EVERY  = 6      -- frames between samples: 10 a second at 60 fps
-local RETRY_EVERY = 120    -- frames between reconnect tries: about 2 seconds
-local WS_OPEN     = 2      -- WebSocket state "Open" in comm.ws_get_status
+-- Hands the game state to the tracker app.
+-- Default: a small file in the system's temp folder (/tmp on Linux, %TEMP% on Windows), written only when something
+-- in the game changes, plus a "still here" write once a second. It works on any BizHawk with no extra setup.
+--
+-- Optional: BizHawk's socket connection instead of the file. It only works when BizHawk is STARTED with
+--   --socket_ip=127.0.0.1 --socket_port=8766
+-- (without those, BizHawk crashes the moment a script touches its socket functions). To use it, start BizHawk that
+-- way and set USE_SOCKET to true.
+local USE_SOCKET  = false
+local SEND_EVERY  = 6      -- frames between reads of the game: 10 a second at 60 fps
+local ALIVE_EVERY = 60     -- frames between "still here" writes when nothing changed: once a second
 
-local use_socket = comm and comm.socketServerSetIp and comm.socketServerSetPort and comm.socketServerSend
-                   and comm.socketServerIsConnected
-local use_ws     = (not use_socket) and comm and comm.ws_open
-if not (use_socket or use_ws) then
-    error("This BizHawk can't talk to the tracker (no comm.socketServer or comm.ws functions). Please use BizHawk 2.9 or newer.")
-end
+local temp = (os and os.getenv and (os.getenv("TEMP") or os.getenv("TMP") or os.getenv("TMPDIR"))) or "/tmp"
+local sep = package and package.config and package.config:sub(1, 1) or "/"
+local SAMPLE_FILE = temp .. sep .. "psiv_tracker.txt"
 
-local ws, next_try, was_open = nil, 0, false
-
-local function relay_open()
-    if use_socket then
-        local ok, connected = pcall(comm.socketServerIsConnected)
-        return ok and connected == true
-    end
-    if ws == nil then return false end
-    local ok, state = pcall(comm.ws_get_status, ws)
-    return ok and state == WS_OPEN
-end
-
-local function connect()
-    if use_socket then
-        pcall(comm.socketServerSetTimeout, 200)
-        pcall(comm.socketServerSetIp, RELAY_IP)
-        pcall(comm.socketServerSetPort, RELAY_PORT)    -- connects
-    else
-        if ws ~= nil then pcall(comm.ws_close, ws, 1000, "reconnect"); ws = nil end
-        local ok, id = pcall(comm.ws_open, RELAY_URL)
-        if ok and id then ws = id end
-    end
-end
+local last_out, last_write = nil, -1000
+local was_open = false
 
 local function send(line)
-    if use_socket then return pcall(comm.socketServerSend, line .. "\n") end
-    return pcall(comm.ws_send, ws, line, true)
-end
-
--- Connects (or reconnects) to the app; never stops the script if the app isn't running.
-local function ensure_relay()
-    if relay_open() then
-        if not was_open then print("PSIV tracker: connected to the tracker app"); was_open = true end
-        return true
+    if USE_SOCKET then
+        local ok = pcall(comm.socketServerSend, line .. "\n")
+        if ok ~= was_open then
+            was_open = ok
+            print(ok and "PSIV tracker: connected to the tracker app (socket)" or "PSIV tracker: tracker app not reachable, retrying...")
+        end
+        return
     end
-    if was_open then print("PSIV tracker: lost the tracker app, retrying..."); was_open = false end
-    if emu.framecount() < next_try then return false end
-    next_try = emu.framecount() + RETRY_EVERY
-    connect()
-    return relay_open()
+    local now = emu.framecount()
+    if line == last_out and now - last_write < ALIVE_EVERY then return end
+    local f = io.open(SAMPLE_FILE, "w")
+    if f then
+        f:write(line)
+        f:close()
+        last_out, last_write = line, now
+    end
 end
 
-print("PSIV tracker: sending to " .. (use_socket and (RELAY_IP .. ":" .. RELAY_PORT .. " (socket)") or RELAY_URL)
+print("PSIV tracker: running" .. (USE_SOCKET and " (socket to 127.0.0.1:8766)" or (", sharing the game through " .. SAMPLE_FILE))
       .. ". Start the tracker app if it isn't running.")
 
 local IDs = {
@@ -91,7 +70,7 @@ local IDs = {
 }
 
 while true do
-  if emu.framecount() % SEND_EVERY == 0 and ensure_relay() then
+  if emu.framecount() % SEND_EVERY == 0 then
     local res = { amber=0, hydro=0, digger=0, sword=0, aero=0, alsh=0, torch=0, wand=0, 
                   sapphire=0, plate=0, vahal=0, machine=0, mantle=0, p_ring=0, m_ring=0, 
                   d_ring=0, r_ring=0, a_ring=0, mahlay=0 }
@@ -133,7 +112,7 @@ while true do
         res.wand, res.sapphire, res.plate, res.vahal, res.machine, res.mantle,
         res.p_ring, res.m_ring, res.d_ring, res.r_ring, res.a_ring, res.mahlay,
         map_pointer)
-    if not send(out) then was_open = relay_open() end
+    send(out)
   end
     emu.frameadvance()
 end

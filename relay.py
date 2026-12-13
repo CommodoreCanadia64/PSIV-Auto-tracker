@@ -37,7 +37,10 @@ READ_CHUNK     = 512         # bytes per READ_CORE_MEMORY request
 SWAP_BYTES     = None
 
 WS_HOST, WS_PORT = "127.0.0.1", 8765
-LUA_PORT = 8766              # TCP: tracker.lua through BizHawk's comm.socketServer* functions
+LUA_PORT = 8766              # TCP: tracker.lua through BizHawk's comm.socketServer* functions (optional)
+import tempfile
+SAMPLE_FILE = os.path.join(tempfile.gettempdir(), "psiv_tracker.txt")   # tracker.lua's default: a small file
+FILE_FRESH = 3.0             # seconds: tracker.lua writes at least once a second while BizHawk runs
 HTTP_HOST, HTTP_PORT = "127.0.0.1", 8080
 
 WARMUP_SECONDS = 3.0    # ignore memory entirely after connect/reset
@@ -708,6 +711,33 @@ def build_sample_line(ra):
     return ",".join(str(v) for v in fields) + f",{map_pointer:04X}"
 
 
+def sample_file_watcher():
+    """tracker.lua (BizHawk) writes its sample line to SAMPLE_FILE when the game changes, and once a second anyway.
+    While the file is fresh, feed its line to the tracker 10 times a second, like a live connection would."""
+    global last_lua_time
+    last_mtime, line, announced = 0.0, "", False
+    while True:
+        try:
+            mtime = os.path.getmtime(SAMPLE_FILE)
+            if mtime != last_mtime:
+                last_mtime = mtime
+                with open(SAMPLE_FILE, "r") as f:
+                    line = f.read().strip() or line
+            fresh = (time.time() - mtime) < FILE_FRESH
+        except OSError:
+            fresh = False
+        if fresh and line:
+            if not announced:
+                announced = True
+                print("\n[ BIZHAWK ] tracker.lua is sending (file)")
+            last_lua_time = time.time()
+            handle_sample(line)
+        elif announced:
+            announced = False
+            print("\n[ BIZHAWK ] tracker.lua stopped")
+        time.sleep(POLL_INTERVAL)
+
+
 def lua_active():
     return last_lua_time > 0 and (time.time() - last_lua_time) < EMULATOR_TIMEOUT
 
@@ -969,7 +999,20 @@ def self_test():
     line = ",".join(["1"] + ["0"] * 101 + ["0"] * 32 + ["0", "1"] + ["0"] * 17) + ",3EF8"   # Hydrofoil, in Nalya
     ok = False
     try:
-        # first the way BizHawk's socket functions send: "<length> <line>\n" over TCP
+        # first the default: tracker.lua writes the line to the temp file (once a second when nothing changes)
+        for _ in range(80):
+            with open(SAMPLE_FILE, "w") as f:
+                f.write(line)
+            time.sleep(0.1)
+            if game_data.get("Hydrofoil") and game_data.get("Nalya_Entered"):
+                break
+        file_ok = bool(game_data.get("Hydrofoil") and game_data.get("Nalya_Entered"))
+        print(f"[ SELFTEST ] BizHawk file path: {'ok' if file_ok else 'FAILED'}")
+        os.remove(SAMPLE_FILE)
+        time.sleep(FILE_FRESH + 0.5)
+        perform_reset()
+        time.sleep(0.5)
+        # then the way BizHawk's socket functions send: "<length> <line>\n" over TCP
         with socket.create_connection((WS_HOST, LUA_PORT), timeout=10) as s:
             for _ in range(80):
                 msg = (line + "\n").encode()
@@ -992,7 +1035,7 @@ def self_test():
         page = urllib.request.urlopen(DASHBOARD_URL, timeout=10)
         pic = urllib.request.urlopen(DASHBOARD_URL + "images/hydrofoil.png", timeout=10)
         print(f"[ SELFTEST ] WebSocket path: {'ok' if ok else 'FAILED'}")
-        ok = ok and sock_ok and page.status == 200 and pic.status == 200
+        ok = ok and sock_ok and file_ok and page.status == 200 and pic.status == 200
     except Exception as exc:
         print(f"[ SELFTEST ] {exc}")
         ok = False
@@ -1034,6 +1077,7 @@ if __name__ == "__main__":
 
     put_lua_next_to_app()
     threading.Thread(target=retroarch_ram_watcher, daemon=True).start()
+    threading.Thread(target=sample_file_watcher, daemon=True).start()
     threading.Thread(target=watchdog, daemon=True).start()
     threading.Thread(target=run_ws_server, daemon=True).start()
     threading.Thread(
