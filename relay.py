@@ -1542,7 +1542,7 @@ def self_test():
     except Exception as exc:
         print(f"[ SELFTEST ] {exc}")
         ok = False
-    order = ["v1.2.0", "v1.3.0-beta6", "v1.3.0-beta7", "v1.3.0-beta10", "v1.3.0", "v1.3.1", "v1.10.0"]
+    order = ["v1.2.0", "v1.3.0-beta6", "v1.3.0-beta7", "v1.3.0-beta10", "v1.3.0", "v1.3.1", "v1.10.0", "v2.0.0"]
     keys = [version_key(v) for v in order]
     versions_ok = all(a < b for a, b in zip(keys, keys[1:])) and version_key("dev") is None
     print(f"[ SELFTEST ] Version order: {'ok' if versions_ok else 'FAILED'} (this build: {APP_VERSION})")

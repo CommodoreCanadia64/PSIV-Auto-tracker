@@ -1,6 +1,6 @@
 Auto-tracker for the Phantasy Star IV "Profound Distortion" randomizer, for BizHawk or RetroArch.
 
-## New in v1.3.0
+## New in v2.0.0
 
 - **A real app.** `PSIV-Auto-Tracker.exe` opens the tracker in its own window, with the relay built in. Just start
   it, then run `tracker.lua` in BizHawk, or turn on Network Commands in RetroArch (no Lua needed). On Linux,
