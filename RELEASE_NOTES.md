@@ -6,8 +6,8 @@ Auto-tracker for the Phantasy Star IV "Profound Distortion" randomizer, for BizH
   it, then run `tracker.lua` in BizHawk, or turn on Network Commands in RetroArch (no Lua needed). On Linux,
   `start_linux.sh` does the same.
 - **One app for both emulators.** Two downloads instead of four: one for Windows, one for Linux.
-- **BizHawk uses a WebSocket now.** `tracker.lua` sends the game straight to the relay, 10 times a second, instead
-  of rewriting `data.txt` every frame. It reconnects on its own.
+- **No more data.txt.** `tracker.lua` sends the game straight to the app over a connection (BizHawk's socket
+  functions), 10 times a second, instead of rewriting a file every frame. It reconnects on its own.
 - **Live dashboard everywhere.** The app window, http://127.0.0.1:8080/ and the website all update instantly over
   the WebSocket. Your checkmarks and notes are kept between runs.
 

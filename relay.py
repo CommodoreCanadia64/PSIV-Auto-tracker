@@ -37,6 +37,7 @@ READ_CHUNK     = 512         # bytes per READ_CORE_MEMORY request
 SWAP_BYTES     = None
 
 WS_HOST, WS_PORT = "127.0.0.1", 8765
+LUA_PORT = 8766              # TCP: tracker.lua through BizHawk's comm.socketServer* functions
 HTTP_HOST, HTTP_PORT = "127.0.0.1", 8080
 
 WARMUP_SECONDS = 3.0    # ignore memory entirely after connect/reset
@@ -220,15 +221,54 @@ async def ws_handler(websocket, *_ignored):
             print("\n[ BIZHAWK ] tracker.lua disconnected")
 
 
+async def lua_socket_handler(reader, writer):
+    """tracker.lua over BizHawk's comm.socketServerSend: a TCP stream of sample lines. BizHawk puts each message's
+    length and a space in front ("523 1,0,0,...,3EF8\n"); lines without that prefix work too."""
+    global last_lua_time
+    print("\n[ BIZHAWK ] tracker.lua connected (socket)")
+    buf = b""
+    try:
+        while True:
+            chunk = await reader.read(65536)
+            if not chunk:
+                break
+            buf += chunk
+            while buf:
+                sp = buf.find(b" ")
+                head = buf[:sp] if sp > 0 else b""
+                if head.isdigit() and sp <= 8 and b"," not in head:
+                    n = int(head)                         # length-prefixed message
+                    if len(buf) < sp + 1 + n:
+                        break
+                    msg, buf = buf[sp + 1:sp + 1 + n], buf[sp + 1 + n:]
+                else:
+                    nl = buf.find(b"\n")                  # plain newline-ended line
+                    if nl < 0:
+                        break
+                    msg, buf = buf[:nl], buf[nl + 1:]
+                line = msg.decode(errors="replace").strip()
+                if line:
+                    last_lua_time = time.time()
+                    handle_sample(line)
+            if len(buf) > 1_000_000:
+                buf = b""
+    except (ConnectionError, OSError):
+        pass
+    finally:
+        writer.close()
+        print("\n[ BIZHAWK ] tracker.lua disconnected (socket)")
+
+
 def run_ws_server():
     global ws_loop
 
     async def main():
         global ws_loop
         ws_loop = asyncio.get_running_loop()
+        lua = await asyncio.start_server(lua_socket_handler, WS_HOST, LUA_PORT)
         async with ws_serve(ws_handler, WS_HOST, WS_PORT,
-                            ping_interval=20, ping_timeout=20):
-            print(f"[ WS ] Listening on ws://{WS_HOST}:{WS_PORT}")
+                            ping_interval=20, ping_timeout=20), lua:
+            print(f"[ WS ] Listening on ws://{WS_HOST}:{WS_PORT}; BizHawk socket on {WS_HOST}:{LUA_PORT}")
             await asyncio.Future()
 
     asyncio.run(main())
@@ -919,6 +959,19 @@ def self_test():
     line = ",".join(["1"] + ["0"] * 101 + ["0"] * 32 + ["0", "1"] + ["0"] * 17) + ",3EF8"   # Hydrofoil, in Nalya
     ok = False
     try:
+        # first the way BizHawk's socket functions send: "<length> <line>\n" over TCP
+        with socket.create_connection((WS_HOST, LUA_PORT), timeout=10) as s:
+            for _ in range(80):
+                msg = (line + "\n").encode()
+                s.sendall(str(len(msg)).encode() + b" " + msg)
+                time.sleep(0.1)
+                if game_data.get("Hydrofoil") and game_data.get("Nalya_Entered"):
+                    ok = True
+                    break
+        print(f"[ SELFTEST ] BizHawk socket path: {'ok' if ok else 'FAILED'}")
+        sock_ok, ok = ok, False
+        perform_reset()
+        time.sleep(0.5)
         with connect(f"ws://{WS_HOST}:{WS_PORT}", open_timeout=10) as game:
             for _ in range(80):                       # 8 s: the 3 s warmup, then the settle
                 game.send(line)
@@ -928,7 +981,8 @@ def self_test():
                     break
         page = urllib.request.urlopen(DASHBOARD_URL, timeout=10)
         pic = urllib.request.urlopen(DASHBOARD_URL + "images/hydrofoil.png", timeout=10)
-        ok = ok and page.status == 200 and pic.status == 200
+        print(f"[ SELFTEST ] WebSocket path: {'ok' if ok else 'FAILED'}")
+        ok = ok and sock_ok and page.status == 200 and pic.status == 200
     except Exception as exc:
         print(f"[ SELFTEST ] {exc}")
         ok = False
@@ -949,7 +1003,7 @@ if __name__ == "__main__":
 
     # Stop early with a clear message if another program holds our ports
     busy = []
-    for host, port in ((WS_HOST, WS_PORT), (HTTP_HOST, HTTP_PORT)):
+    for host, port in ((WS_HOST, WS_PORT), (WS_HOST, LUA_PORT), (HTTP_HOST, HTTP_PORT)):
         probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:

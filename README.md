@@ -11,7 +11,7 @@ lights up a dashboard for you, so you can focus on the run while it handles the 
 | Part | What it does |
 |---|---|
 | The app (`PSIV-Auto-Tracker.exe` on Windows, `start_linux.sh` on Linux) | opens the tracker in its own window, with the relay built in: it reads your game and updates the dashboard live. The same app works for both emulators |
-| `tracker.lua` | **BizHawk only:** runs in BizHawk and sends the game's memory to the relay over a WebSocket |
+| `tracker.lua` | **BizHawk only:** runs in BizHawk and sends the game's memory to the app (a local connection on port 8766) |
 | The dashboard | your items, rings and dungeons, with an OLED-friendly high-contrast HUD: in the app's window, or in a browser at http://127.0.0.1:8080/ or [on the web](https://commodorecanadia64.github.io/PSIV-Auto-tracker/) |
 
 With **RetroArch**, no Lua is needed: the app asks RetroArch for the game's memory itself.
