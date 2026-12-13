@@ -57,6 +57,10 @@ the [website](https://commodorecanadia64.github.io/PSIV-Auto-tracker/) connects 
   - start/stop: `curl -s http://127.0.0.1:8080/toggle`
   - reset: `curl -s http://127.0.0.1:8080/reset`
 
+  On Windows with Elgato's Stream Deck software: use **System › Website** with the URL
+  `http://127.0.0.1:8080/toggle` (or `/reset`) and tick **GET request in background**. Windows 10 and 11 also have
+  `curl` built in, for AutoHotkey or any tool that runs commands.
+
   With the tracker window focused, F24 or Space starts and stops the timer and F23 resets it. On Linux, F23 is
   usually taken by the system (touchpad off), so use the commands above there.
 
