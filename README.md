@@ -1,6 +1,6 @@
 # Phantasy Star IV Auto-Tracker
 
-An auto-tracker for the **Phantasy Star IV "Profound Distortion" randomizer**. It reads your game as you play and
+An auto-tracker for the **Phantasy Star IV "Profound Distortion" randomizer**, for **BizHawk** or **RetroArch**. It reads your game as you play and
 lights up a dashboard for you, so you can focus on the run while it handles the bookkeeping.
 
 **[⬇ Download the latest release](https://github.com/CommodoreCanadia64/PSIV-Auto-tracker/releases/latest)** ·
@@ -18,7 +18,7 @@ It has three parts:
 
 ## Requirements
 
-- **BizHawk 2.11** with the **Gens+** core
+- **BizHawk 2.11** with the **Gens+** core, or **RetroArch** with the **Genesis Plus GX** core
 - Windows, or Linux with Python 3
 
 ## Setup
@@ -36,6 +36,15 @@ It has three parts:
 2. Run `./start_linux.sh` in that folder. The first run installs what it needs.
 3. In BizHawk, open the Lua Console and run `tracker.lua` from the same folder.
 4. Open the [dashboard](https://commodorecanadia64.github.io/PSIV-Auto-tracker/).
+
+### RetroArch
+1. Download `PSIV-Auto-Tracker-RetroArch.zip` from the
+   [latest release](https://github.com/CommodoreCanadia64/PSIV-Auto-tracker/releases/latest) and unzip it.
+2. In RetroArch, turn on **Settings › Network › Network Commands** (port 55355) and use the Genesis Plus GX core.
+3. Start the relay: `./start_linux.sh` on Linux, or `start_windows.bat` on Windows. No Lua script is needed.
+4. Open **http://127.0.0.1:8080/**. The relay serves its own copy of the dashboard.
+
+More in [retroarch/README.md](retroarch/README.md), including a `--check` to test the connection.
 
 **Connected?** A green LED at the top left of the dashboard means it's talking to the relay.
 

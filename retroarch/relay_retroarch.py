@@ -1,0 +1,838 @@
+"""
+PSIV Auto-Tracker :: bridge (RetroArch edition)
+  RetroArch network commands (UDP 55355) -> this bridge -> WebSocket -> browser
+  Replaces tracker.lua: this script reads the same RAM itself and builds the
+  same comma-separated sample line the Lua script used to write to /dev/shm.
+  Flask REST retained for hotkey latches.
+
+  Run with --check to print what it reads, to confirm the RAM looks right.
+"""
+
+import argparse
+import asyncio
+import json
+import os
+import socket
+import sys
+import threading
+import time
+
+from flask import Flask, jsonify, send_from_directory
+from flask_cors import CORS
+
+try:                                              # websockets >= 13
+    from websockets.asyncio.server import serve as ws_serve
+except ImportError:                               # websockets <= 12
+    from websockets import serve as ws_serve
+from websockets.exceptions import ConnectionClosed
+
+# ------------------------------------------------------------------ config
+RETROARCH_HOST = "127.0.0.1"
+RETROARCH_PORT = 55355       # network_cmd_port in retroarch.cfg
+POLL_INTERVAL  = 0.1         # seconds between reads (Lua sent every 6 frames = 0.1 s)
+READ_CHUNK     = 512         # bytes per READ_CORE_MEMORY request
+# Some cores hand back Mega Drive RAM with each pair of bytes swapped.
+# Leave None to detect it automatically; set True/False to force it.
+SWAP_BYTES     = None
+
+WS_HOST, WS_PORT = "127.0.0.1", 8765
+HTTP_HOST, HTTP_PORT = "127.0.0.1", 8080
+
+WARMUP_SECONDS = 3.0    # ignore memory entirely after connect/reset
+SETTLE_SECONDS = 0.5    # steady-state debounce after the last change
+STABILITY_THRESHOLD = 2.0    # seconds of unchanged memory before trusting flags
+DISCONNECT_GRACE    = 20.0   # seconds without a sample before wiping state
+RECONNECT_DELAY     = 2.0
+MIN_TOKENS          = 154    # 1 world + 101 q_flags + 32 c_flags + 19 items + 1 ptr
+
+# ------------------------------------------------------------- shared state
+app = Flask(__name__)
+CORS(app, origins=[f"http://{HTTP_HOST}:{HTTP_PORT}", "http://localhost:8080", 
+                   "https://commodorecanadia64.github.io"])
+
+data_lock   = threading.Lock()
+ws_clients  = set()
+ws_loop     = None
+
+remote_toggle_latch = False
+remote_reset_latch  = False
+
+last_sample_time    = 0.0
+memory_stable_since = None
+last_seen_parts     = []
+last_triggered_event = "None"
+reset_armed         = True
+warmup_until        = 0.0
+
+REENTRANCE_MAP_POINTERS = {
+    "3EF8": "Nalya_Entered",
+    "8624": "Krup_Entered",
+    "60C8": "Termi_Entered",
+    "1548": "Torinco_Entered",
+    "0A60": "Uzo_Entered",
+    "793C": "Ryuon_Entered",
+    "9A5C": "Raja_Entered",
+    "8D9E": "Zosa_Entered",
+    "C88E": "Meese_Entered",
+    "F6F6": "Jut_Entered"
+}
+
+if getattr(sys, "frozen", False):
+    BASE_DIR = os.path.dirname(sys.executable)
+else:
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+game_data = {
+    "AeroPrism": False, "Alshline": False, "EclipseTorch": False, "Elsydeon": False,
+    "Hydrofoil": False, "Icedigger": False, "Psychowand": False, "Sapphire": False,
+    "platekey": False, "vahalkey": False, "machinekey": False, "Frademantl": False,
+    "Algo Ring": False, "Mota Ring": False, "Dezo Ring": False, "Palm Ring": False, "Rykr Ring": False,
+    "ambereye": False, "ambereye_count": 0,
+    "Aiedo_Cleared": False, "Passageway_Cleared": False, "Kadary_Cleared": False,
+    "ZiosFort_Cleared": False, "Nurvus_Cleared": False, "Mile_Cleared": False,
+    "TheEdge_Cleared": False, "Piata_Cleared": False, "BirthValley_Cleared": False,
+    "BioPlant_Cleared": False, "Wreckage_Cleared": False, "VahalFort_Cleared": False,
+    "Molcum_Cleared": False, "ValleyMaze_Cleared": False, "Tonoe_Cleared": False,
+    "SoldiersIsland_Cleared": False, "Monsen_Cleared": False, "PlateSystem_Cleared": False,
+    "LadeaTower_Cleared": False, "RappyCave_Cleared": False, "Zelan_Cleared": False,
+    "Hanger_Cleared": False, "MystVale_Cleared": False, "ClimateControl_Cleared": False,
+    "Reshel_Cleared": False, "GaruberkTower_Cleared": False, "EsperMansion_Cleared": False,
+    "GumbiousTemple_Cleared": False, "WeaponPlant_Cleared": False, "Strength_Cleared": False,
+    "Silence_Cleared": False, "TowerofCourage_Cleared": False, "TowerofAnger_Cleared": False,
+    "Kuran_Cleared": False, "AirCastle_Cleared": False,
+    "Nalya_Entered": False, "Krup_Entered": False, "Termi_Entered": False,
+    "Torinco_Entered": False, "Uzo_Entered": False, "Raja_Entered": False,
+    "Ryuon_Entered": False, "Zosa_Entered": False, "Meese_Entered": False,
+    "Jut_Entered": False, "AirCastleBasement_Cleared": False
+}
+
+
+def set_flag(key, new_value):
+    """Update game_data; return True if the value actually changed."""
+    global last_triggered_event
+    if game_data.get(key) != new_value:
+        game_data[key] = new_value
+        if new_value:
+            last_triggered_event = key
+        return True
+    return False
+
+
+def perform_reset():
+    global memory_stable_since, last_seen_parts, warmup_until, reset_armed
+    memory_stable_since = None
+    last_seen_parts = []
+    warmup_until = time.time() + WARMUP_SECONDS
+    for key, value in game_data.items():
+        game_data[key] = False if isinstance(value, bool) else 0
+    print(f"\n[ RESET ] Sniffer wiped. Warmup until {warmup_until:.1f}. Waiting for stability...")
+    broadcast_state()
+
+
+# ------------------------------------------------------------ websocket out
+async def _broadcast(message):
+    if not ws_clients:
+        return
+    await asyncio.gather(
+        *(client.send(message) for client in list(ws_clients)),
+        return_exceptions=True,
+    )
+
+
+EMULATOR_TIMEOUT = 2.0  # Seconds without a RAM update = emulator disconnected
+
+def broadcast_state():
+    global remote_toggle_latch, remote_reset_latch
+    
+    # Check if BizHawk is actively writing to /dev/shm
+    emulator_active = (time.time() - last_sample_time) < EMULATOR_TIMEOUT if last_sample_time > 0 else False
+    
+    with data_lock:
+        payload = dict(game_data)
+        payload["Remote_Toggle"] = remote_toggle_latch
+        payload["Remote_Reset"]  = remote_reset_latch
+        payload["Emulator_Connected"] = emulator_active  # <--- Added status flag
+        remote_toggle_latch = False
+        remote_reset_latch  = False
+        
+    if ws_loop is None:
+        return
+    asyncio.run_coroutine_threadsafe(_broadcast(json.dumps(payload)), ws_loop)
+
+
+async def ws_handler(websocket, *_ignored):
+    global remote_toggle_latch, remote_reset_latch
+    ws_clients.add(websocket)
+    try:
+        with data_lock:
+            snapshot = dict(game_data)
+        # Include the emulator status so the light is right as soon as the
+        # page connects, not only after the next change in the game.
+        snapshot["Emulator_Connected"] = emulator_is_active()
+        await websocket.send(json.dumps(snapshot))
+        async for message in websocket:
+            try:
+                msg = json.loads(message)
+            except ValueError:
+                continue
+            cmd = msg.get("cmd")
+            if cmd == "reset":
+                remote_reset_latch = True
+            elif cmd == "toggle":
+                remote_toggle_latch = True
+            else:
+                continue
+            broadcast_state()
+    except ConnectionClosed:
+        pass
+    finally:
+        ws_clients.discard(websocket)
+
+
+def run_ws_server():
+    global ws_loop
+
+    async def main():
+        global ws_loop
+        ws_loop = asyncio.get_running_loop()
+        async with ws_serve(ws_handler, WS_HOST, WS_PORT,
+                            ping_interval=20, ping_timeout=20):
+            print(f"[ WS ] Listening on ws://{WS_HOST}:{WS_PORT}")
+            await asyncio.Future()
+
+    asyncio.run(main())
+
+
+# -------------------------------------------------------------- sample path
+def handle_sample(line):
+    global last_sample_time, memory_stable_since, last_seen_parts, reset_armed
+
+    raw = line.split(",")
+    if len(raw) < MIN_TOKENS:
+        return
+
+    map_pointer_hex = raw[-1].strip().upper()
+    try:
+        parts = [int(x) for x in raw[:-1]]
+    except ValueError:
+        return
+
+    last_sample_time = time.time()
+    reset_armed = True
+
+    # Cold-start / post-reset warmup period
+    if time.time() < warmup_until:
+        return
+
+    # Memory changed - reset settle timer and wait for stabilization
+    if parts != last_seen_parts:
+        memory_stable_since = time.time()
+        last_seen_parts = parts
+        return
+
+    if memory_stable_since is None:
+        memory_stable_since = time.time()
+        return
+
+    if (time.time() - memory_stable_since) < SETTLE_SECONDS:
+        return
+
+    changed = False
+
+    # --- 1. re-entrance pointers
+    if map_pointer_hex in REENTRANCE_MAP_POINTERS:
+        changed |= set_flag(REENTRANCE_MAP_POINTERS[map_pointer_hex], True)
+
+    # --- 2. EVENT FLAGS ---
+    changed |= set_flag("Wreckage_Cleared", (parts[9] & 0x80) != 0)
+    changed |= set_flag("Wreckage_Chest_2D", (parts[107] & 0x04) != 0)  
+    changed |= set_flag("Wreckage_Chest_2E", (parts[107] & 0x02) != 0)  
+    changed |= set_flag("Wreckage_Chest_2F", (parts[107] & 0x01) != 0)  
+    changed |= set_flag("Wreckage_Chest_30", (parts[108] & 0x80) != 0)  
+    changed |= set_flag("Wreckage_Chest_31", (parts[108] & 0x40) != 0)  
+    
+    changed |= set_flag("ZiosFort_Cleared", (parts[9] & 0x20) != 0)
+    changed |= set_flag("ZioFort_Chest_39", (parts[109] & 0x40) != 0)  
+    changed |= set_flag("ZioFort_Chest_3A", (parts[109] & 0x20) != 0)  
+    changed |= set_flag("ZioFort_Chest_3B", (parts[109] & 0x10) != 0)  
+    changed |= set_flag("ZioFort_Chest_3C", (parts[109] & 0x08) != 0)  
+    changed |= set_flag("ZioFort_Chest_3D", (parts[109] & 0x04) != 0)  
+    changed |= set_flag("ZioFort_Chest_3E", (parts[109] & 0x02) != 0)  
+    
+    changed |= set_flag("Mile_Cleared", (parts[4] & 0x08) != 0)
+    changed |= set_flag("Piata_Cleared", (parts[2] & 0x01) != 0)
+    changed |= set_flag("Piata_Chest_18", (parts[105] & 0x80) != 0)  
+    changed |= set_flag("Piata_Chest_19", (parts[105] & 0x40) != 0)  
+    changed |= set_flag("Piata_Chest_1A", (parts[105] & 0x20) != 0) 
+    
+    changed |= set_flag("Molcum_Cleared", (parts[3] & 0x40) != 0)
+    changed |= set_flag("Monsen_Cleared", (parts[8] & 0x02) != 0)
+    changed |= set_flag("RappyCave_Cleared", (parts[24] & 0x20) != 0)
+    changed |= set_flag("Zelan_Cleared", (parts[15] & 0x80) != 0)
+    changed |= set_flag("Zelan_Chest_0B", (parts[103] & 0x10) != 0)
+    changed |= set_flag("Zelan_Chest_53", (parts[112] & 0x10) != 0)  
+    changed |= set_flag("Zelan_Chest_54", (parts[112] & 0x08) != 0)  
+    changed |= set_flag("Zelan_Chest_55", (parts[112] & 0x04) != 0)  
+    changed |= set_flag("Zelan_Chest_56", (parts[112] & 0x02) != 0)  
+    changed |= set_flag("Zelan_Chest_57", (parts[112] & 0x01) != 0)  
+    
+    changed |= set_flag("MystVale_Cleared", (parts[19] & 0x40) != 0)
+    changed |= set_flag("MystVale_Chest_63", (parts[114] & 0x10) != 0)  
+    changed |= set_flag("MystVale_Chest_64", (parts[114] & 0x08) != 0)  
+    
+    changed |= set_flag("ClimateControl_Cleared", (parts[21] & 0x04) != 0)
+    changed |= set_flag("ClimateControl_Chest_65", (parts[114] & 0x04) != 0)  
+    changed |= set_flag("ClimateControl_Chest_66", (parts[114] & 0x02) != 0)  
+    changed |= set_flag("ClimateControl_Chest_67", (parts[114] & 0x01) != 0)  
+    changed |= set_flag("ClimateControl_Chest_68", (parts[115] & 0x80) != 0)  
+    changed |= set_flag("ClimateControl_Chest_69", (parts[115] & 0x40) != 0)  
+    changed |= set_flag("ClimateControl_Chest_6A", (parts[115] & 0x20) != 0) 
+    
+    changed |= set_flag("Reshel_Cleared", (parts[18] & 0x10) != 0)
+    changed |= set_flag("GaruberkTower_Cleared", (parts[21] & 0x40) != 0)
+    changed |= set_flag("GaruberkTower_Chest_10", (parts[104] & 0x80) != 0)  
+    changed |= set_flag("GaruberkTower_Chest_11", (parts[104] & 0x40) != 0)  
+    changed |= set_flag("GaruberkTower_Chest_12", (parts[104] & 0x20) != 0)  
+    changed |= set_flag("GaruberkTower_Chest_13", (parts[104] & 0x10) != 0)  
+    changed |= set_flag("GaruberkTower_Chest_14", (parts[104] & 0x08) != 0)  
+    changed |= set_flag("GaruberkTower_Chest_15", (parts[104] & 0x04) != 0)  
+    changed |= set_flag("GaruberkTower_Chest_16", (parts[104] & 0x02) != 0)  
+    changed |= set_flag("GaruberkTower_Chest_17", (parts[104] & 0x01) != 0)  
+    
+    changed |= set_flag("EsperMansion_Cleared", (parts[28] & 0x40) != 0)
+    changed |= set_flag("EsperMansion_Chest_6C", (parts[115] & 0x08) != 0)  
+    changed |= set_flag("EsperMansion_Chest_6D", (parts[115] & 0x04) != 0)  
+    changed |= set_flag("EsperMansion_Chest_6E", (parts[115] & 0x02) != 0)  
+    changed |= set_flag("EsperMansion_Chest_6F", (parts[115] & 0x01) != 0)
+    
+    changed |= set_flag("TowerofAnger_Cleared", (parts[29] & 0x40) != 0)
+    changed |= set_flag("TowerOfAnger_Chest_9F", (parts[121] & 0x01) != 0)  
+    changed |= set_flag("TowerOfAnger_Chest_A0", (parts[122] & 0x80) != 0)  
+    
+    changed |= set_flag("PlateSystem_Cleared", (parts[13] & 0x40) != 0)
+    changed |= set_flag("PlateSystem_Chest_3F", (parts[109] & 0x01) != 0)  
+    changed |= set_flag("PlateSystem_Chest_40", (parts[110] & 0x80) != 0)  
+    changed |= set_flag("PlateSystem_Chest_41", (parts[110] & 0x40) != 0)  
+    changed |= set_flag("PlateSystem_Chest_42", (parts[110] & 0x20) != 0)  
+    changed |= set_flag("PlateSystem_Chest_43", (parts[110] & 0x10) != 0)  
+    changed |= set_flag("PlateSystem_Chest_44", (parts[110] & 0x08) != 0)  
+    changed |= set_flag("PlateSystem_Chest_45", (parts[110] & 0x04) != 0)  
+    changed |= set_flag("PlateSystem_Chest_46", (parts[110] & 0x02) != 0)  
+    
+    changed |= set_flag("AirCastle_Cleared", (parts[20] & 0x20) != 0)
+    changed |= set_flag("AirCastle_Chest_79", (parts[117] & 0x40) != 0)  
+    changed |= set_flag("AirCastle_Chest_7A", (parts[117] & 0x20) != 0)  
+    changed |= set_flag("AirCastle_Chest_7B", (parts[117] & 0x10) != 0)  
+    changed |= set_flag("AirCastle_Chest_7C", (parts[117] & 0x08) != 0)  
+    changed |= set_flag("AirCastle_Chest_7D", (parts[117] & 0x04) != 0)  
+    changed |= set_flag("AirCastle_Chest_7E", (parts[117] & 0x02) != 0)  
+    changed |= set_flag("AirCastle_Chest_7F", (parts[117] & 0x01) != 0)  
+    changed |= set_flag("AirCastle_Chest_80", (parts[118] & 0x80) != 0)  
+    changed |= set_flag("AirCastle_Chest_81", (parts[118] & 0x40) != 0)  
+    changed |= set_flag("AirCastle_Chest_82", (parts[118] & 0x20) != 0)  
+    
+    changed |= set_flag("AirCastleBasement_Cleared", (parts[21] & 0x02) != 0)
+    changed |= set_flag("AirCastle_Chest_84", (parts[118] & 0x08) != 0)  
+    changed |= set_flag("AirCastle_Chest_85", (parts[118] & 0x04) != 0)  
+    changed |= set_flag("AirCastle_Chest_0C", (parts[103] & 0x08) != 0)  
+    
+    changed |= set_flag("BioPlant_Cleared", (parts[8] & 0x80) != 0)
+    changed |= set_flag("BioPlant_Chest_26", (parts[106] & 0x02) != 0)  
+    changed |= set_flag("BioPlant_Chest_29", (parts[107] & 0x40) != 0) 
+    changed |= set_flag("BioPlant_Chest_2B", (parts[107] & 0x10) != 0)  
+    changed |= set_flag("BioPlant_Chest_2C", (parts[107] & 0x08) != 0)  
+    
+    changed |= set_flag("VahalFort_Cleared", (parts[23] & 0x02) != 0)
+    changed |= set_flag("VahalFort_Chest_8C", (parts[119] & 0x08) != 0)  
+    changed |= set_flag("VahalFort_Chest_8D", (parts[119] & 0x04) != 0)  
+    changed |= set_flag("VahalFort_Chest_8E", (parts[119] & 0x02) != 0)  
+    changed |= set_flag("VahalFort_Chest_8F", (parts[119] & 0x01) != 0)  
+    changed |= set_flag("VahalFort_Chest_90", (parts[120] & 0x80) != 0) 
+    
+    changed |= set_flag("Hanger_Cleared", (parts[17] & 0x20) != 0)
+    changed |= set_flag("Hangar_Chest_59", (parts[113] & 0x40) != 0) 
+    changed |= set_flag("Hangar_Chest_5A", (parts[113] & 0x20) != 0)  
+    
+    changed |= set_flag("Kuran_Cleared", (parts[18] & 0x40) != 0)
+    changed |= set_flag("Kuran_Chest_5C", (parts[113] & 0x08) != 0)  
+    changed |= set_flag("Kuran_Chest_5E", (parts[113] & 0x02) != 0)  
+    changed |= set_flag("Kuran_Chest_5F", (parts[113] & 0x01) != 0)  
+    changed |= set_flag("Kuran_Chest_60", (parts[114] & 0x80) != 0)  
+    changed |= set_flag("Kuran_Chest_61", (parts[114] & 0x40) != 0)  
+    changed |= set_flag("Kuran_Chest_62", (parts[114] & 0x20) != 0)  
+    
+    changed |= set_flag("Nurvus_Cleared", (parts[14] & 0x80) != 0)
+    changed |= set_flag("Nurvus_Chest_4D", (parts[111] & 0x04) != 0)  
+    changed |= set_flag("Nurvus_Chest_4E", (parts[111] & 0x02) != 0)  
+    changed |= set_flag("Nurvus_Chest_4F", (parts[111] & 0x01) != 0)  
+    changed |= set_flag("Nurvus_Chest_51", (parts[112] & 0x40) != 0)  
+    changed |= set_flag("Nurvus_Chest_52", (parts[112] & 0x20) != 0)  
+    
+    changed |= set_flag("Aiedo_Cleared", (parts[108] & 0x10) != 0)
+    changed |= set_flag("Aiedo_Chest_32", (parts[108] & 0x20) != 0)  
+    
+    changed |= set_flag("Silence_Cleared", (parts[120] & 0x20) != 0)
+    changed |= set_flag("SilenceTower_Chest_91", (parts[120] & 0x40) != 0)  
+    changed |= set_flag("SilenceTower_Chest_93", (parts[120] & 0x10) != 0)  
+    changed |= set_flag("SilenceTower_Chest_94", (parts[120] & 0x08) != 0)  
+    
+    changed |= set_flag("Passageway_Cleared", (parts[108] & 0x02) != 0)
+    changed |= set_flag("Passageway_Chest_35", (parts[108] & 0x04) != 0) 
+    
+    changed |= set_flag("Kadary_Cleared", (parts[108] & 0x01) != 0)
+    changed |= set_flag("ValleyMaze_Cleared", (parts[105] & 0x02) != 0)
+    changed |= set_flag("ValleyMaze_Chest_1D", (parts[105] & 0x04) != 0) 
+    
+    changed |= set_flag("Tonoe_Cleared", (parts[103] & 0x80) != 0)
+    changed |= set_flag("Tonoe_Chest_1F", (parts[105] & 0x01) != 0)  
+    changed |= set_flag("Tonoe_Chest_20", (parts[106] & 0x80) != 0)  
+    changed |= set_flag("Tonoe_Chest_21", (parts[106] & 0x40) != 0)  
+    changed |= set_flag("Tonoe_Chest_22", (parts[106] & 0x20) != 0)  
+    changed |= set_flag("Tonoe_Chest_23", (parts[106] & 0x10) != 0)  
+    changed |= set_flag("Tonoe_Chest_24", (parts[106] & 0x08) != 0)
+    changed |= set_flag("Tonoe_Chest_A6", (parts[122] & 0x02) != 0)    
+    
+    changed |= set_flag("LadeaTower_Cleared", (parts[103] & 0x40) != 0)
+    changed |= set_flag("LadeaTower_Chest_47", (parts[110] & 0x01) != 0)  
+    changed |= set_flag("LadeaTower_Chest_48", (parts[111] & 0x80) != 0)  
+    changed |= set_flag("LadeaTower_Chest_49", (parts[111] & 0x40) != 0)  
+    changed |= set_flag("LadeaTower_Chest_4A", (parts[111] & 0x20) != 0)  
+    changed |= set_flag("LadeaTower_Chest_4B", (parts[111] & 0x10) != 0)  
+    changed |= set_flag("LadeaTower_Chest_A8", (parts[123] & 0x80) != 0)  
+    
+    changed |= set_flag("GumbiousTemple_Cleared", (parts[116] & 0x10) != 0)
+    changed |= set_flag("GumbiousTemple_Chest_70", (parts[116] & 0x80) != 0)  
+    changed |= set_flag("GumbiousTemple_Chest_71", (parts[116] & 0x40) != 0)  
+    changed |= set_flag("GumbiousTemple_Chest_72", (parts[116] & 0x20) != 0) 
+    
+    changed |= set_flag("WeaponPlant_Cleared", (parts[116] & 0x04) != 0)
+    changed |= set_flag("WeaponPlant_Chest_74", (parts[116] & 0x08) != 0)  
+    changed |= set_flag("WeaponPlant_Chest_76", (parts[116] & 0x02) != 0)  
+    changed |= set_flag("WeaponPlant_Chest_77", (parts[116] & 0x01) != 0) 
+    
+    changed |= set_flag("Strength_Cleared", (parts[122] & 0x10) != 0)
+    changed |= set_flag("TowerOfStrength_Chest_95", (parts[120] & 0x04) != 0)  
+    changed |= set_flag("TowerOfStrength_Chest_96", (parts[120] & 0x02) != 0)  
+    changed |= set_flag("TowerOfStrength_Chest_97", (parts[120] & 0x01) != 0)  
+    changed |= set_flag("TowerOfStrength_Chest_98", (parts[121] & 0x80) != 0)  
+    changed |= set_flag("TowerOfStrength_Chest_99", (parts[121] & 0x40) != 0)  
+    changed |= set_flag("TowerOfStrength_Chest_A1", (parts[122] & 0x40) != 0)  
+    changed |= set_flag("TowerOfStrength_Chest_A2", (parts[122] & 0x20) != 0)  
+    
+    changed |= set_flag("TowerofCourage_Cleared", (parts[122] & 0x04) != 0)
+    changed |= set_flag("TowerOfCourage_Chest_9B", (parts[121] & 0x10) != 0)  
+    changed |= set_flag("TowerOfCourage_Chest_9C", (parts[121] & 0x08) != 0)  
+    changed |= set_flag("TowerOfCourage_Chest_9D", (parts[121] & 0x04) != 0)  
+    changed |= set_flag("TowerOfCourage_Chest_9E", (parts[121] & 0x02) != 0)
+    changed |= set_flag("TowerOfCourage_Chest_A4", (parts[122] & 0x08) != 0)     
+ 
+    changed |= set_flag("SoldiersIsland_Cleared", (parts[103] & 0x04) != 0)
+    changed |= set_flag("SoldiersIsland_Chest_86", (parts[118] & 0x02) != 0)  
+    changed |= set_flag("SoldiersIsland_Chest_87", (parts[118] & 0x01) != 0)  
+    changed |= set_flag("SoldiersIsland_Chest_88", (parts[119] & 0x80) != 0)  
+    changed |= set_flag("SoldiersIsland_Chest_89", (parts[119] & 0x40) != 0)  
+    changed |= set_flag("SoldiersIsland_Chest_8A", (parts[119] & 0x20) != 0)  
+    
+    changed |= set_flag("BirthValley_Cleared", (parts[106] & 0x04) != 0)
+    changed |= set_flag("BirthValley_Chest_1B", (parts[105] & 0x10) != 0)  
+    changed |= set_flag("BirthValley_Chest_1C", (parts[105] & 0x08) != 0)
+
+    # --- 3. ITEMS ---
+    if len(parts) >= 134:
+        items = parts[134:]
+        if len(items) >= 19:
+            changed |= set_flag("Hydrofoil", items[1] == 1)
+            changed |= set_flag("Icedigger", items[2] == 1)
+            changed |= set_flag("Elsydeon", items[3] == 1)
+            changed |= set_flag("AeroPrism", items[4] == 1)
+            changed |= set_flag("Alshline", items[5] == 1)
+            changed |= set_flag("EclipseTorch", items[6] == 1)
+            changed |= set_flag("Psychowand", items[7] == 1)
+            changed |= set_flag("Sapphire", items[8] == 1)
+            changed |= set_flag("platekey", items[9] == 1)
+            changed |= set_flag("vahalkey", items[10] == 1)
+            changed |= set_flag("machinekey", items[11] == 1)
+            changed |= set_flag("Frademantl", items[12] == 1)
+            changed |= set_flag("Algo Ring", items[17] == 1)
+            changed |= set_flag("Mota Ring", items[14] == 1)
+            changed |= set_flag("Dezo Ring", items[15] == 1)
+            changed |= set_flag("Palm Ring", items[13] == 1)
+            changed |= set_flag("Rykr Ring", items[16] == 1)
+            changed |= set_flag("ambereye", items[0] > 0)
+            changed |= set_flag("ambereye_count", items[0])
+
+    if changed or remote_toggle_latch or remote_reset_latch:
+        broadcast_state()
+
+    print(f"[ SAMPLE ] {last_triggered_event:<34}", end="\r")
+
+
+# ------------------------------------------------------- RetroArch reader
+# Same addresses as tracker.lua (68K bus addresses).
+EVENT_FLAGS_START = 0xFFF100     # 101 bytes
+CHEST_FLAGS_START = 0xFFF120     # 32 bytes
+WORLD_INDEX_ADDR  = 0xFFF400
+INVENTORY_START   = 0xFFF410     # 40 bytes
+MAP_POINTER_ADDR  = 0xFFECFA     # u16 big-endian
+
+# Copied exactly from tracker.lua, including its entries for Hahn, Gryz and
+# Demi that break the pattern (see the notes file).
+CHARACTER_EQUIP_SLOTS = [
+    0xFFF54C, 0xFFF54D, 0xFFF54E, 0xFFF54F,  # Chaz
+    0xFFF5CC, 0xFFF5CD, 0xFFF5CE, 0xFFF5CF,  # Alys
+    0xFFF64C, 0xFFF64D, 0xFFF64E, 0xFFF6CF,  # Hahn
+    0xFFF6CC, 0xFFF6CD, 0xFFF6CE, 0xFFF6CF,  # Rune
+    0xFFF74C, 0xFFF74D, 0xFFF74E, 0xFFF7CF,  # Gryz
+    0xFFF7CC, 0xFFF7CD, 0xFFF7CE, 0xFFF7CF,  # Rika
+    0xFFF84C, 0xFFF84D, 0xFFF84E, 0xFFF8CF,  # Demi
+    0xFFF8CC, 0xFFF8CD, 0xFFF8CE, 0xFFF8CF,  # Wren
+    0xFFF94C, 0xFFF94D, 0xFFF94E, 0xFFF94F,  # Raja
+    0xFFF9CC, 0xFFF9CD, 0xFFF9CE, 0xFFF9CF,  # Kyra
+    0xFFFA4C, 0xFFFA4D, 0xFFFA4E, 0xFFFA4F,  # Seth
+]
+
+# Output order of the item fields, same as the Lua string.format.
+ITEM_ORDER = ["amber", "hydro", "digger", "sword", "aero", "alsh", "torch",
+              "wand", "sapphire", "plate", "vahal", "machine", "mantle",
+              "p_ring", "m_ring", "d_ring", "r_ring", "a_ring", "mahlay"]
+ITEM_IDS = {
+    "amber": 0x8A, "hydro": 0x98, "digger": 0x97, "sword": 0x77,
+    "aero": 0x8F, "alsh": 0x8D, "torch": 0x8E, "wand": 0x39,
+    "sapphire": 0x91, "plate": 0x9A, "vahal": 0x99, "machine": 0x94,
+    "mantle": 0x3A, "p_ring": 0x9B, "m_ring": 0x9C, "d_ring": 0x9D,
+    "r_ring": 0x9E, "a_ring": 0x9F, "mahlay": 0xA0,
+}
+ID_TO_ITEM = {v: k for k, v in ITEM_IDS.items()}
+ITEM_NAMES = {
+    "amber": "Amber Eye", "hydro": "Hydrofoil", "digger": "Icedigger",
+    "sword": "Elsydeon", "aero": "Aero Prism", "alsh": "Alshline",
+    "torch": "Eclipse Torch", "wand": "Psychowand", "sapphire": "Sapphire",
+    "plate": "Plate Key", "vahal": "Vahal Key", "machine": "Machine Key",
+    "mantle": "Frade Mantle", "p_ring": "Palm Ring", "m_ring": "Mota Ring",
+    "d_ring": "Dezo Ring", "r_ring": "Rykr Ring", "a_ring": "Algo Ring",
+    "mahlay": "Mahlay item ($A0)",
+}
+
+# One block covers flags, world index, inventory and every equip slot.
+BLOCK_START = EVENT_FLAGS_START
+BLOCK_END   = max(CHARACTER_EQUIP_SLOTS) + 1
+
+
+class RetroArchRAM:
+    """Reads 68K memory through RetroArch's network command interface."""
+
+    def __init__(self, host=RETROARCH_HOST, port=RETROARCH_PORT):
+        self.addr = (host, port)
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.settimeout(0.5)
+        self.mode = None          # "MEMORY" or "RAM" once a command works
+        self.swap = SWAP_BYTES
+
+    def _ask(self, cmd):
+        # drop any late replies from a previous timeout
+        self.sock.setblocking(False)
+        try:
+            while True:
+                self.sock.recv(65535)
+        except (BlockingIOError, OSError):
+            pass
+        self.sock.settimeout(0.5)
+        self.sock.sendto((cmd + "\n").encode(), self.addr)
+        return self.sock.recv(65535).decode(errors="replace").split()
+
+    def _raw(self, mode, address, length):
+        a = address if mode == "MEMORY" else (address & 0xFFFF)
+        reply = self._ask(f"READ_CORE_{mode} {a:X} {length}")
+        if len(reply) < 3 or reply[2] == "-1":
+            raise IOError(" ".join(reply) or "empty reply")
+        data = bytes(int(b, 16) for b in reply[2:])
+        if len(data) != length:
+            raise IOError(f"short read: wanted {length}, got {len(data)}")
+        return data
+
+    def _detect(self):
+        """Pick the command that works and find out the byte order."""
+        errors = []
+        for mode in ("MEMORY", "RAM"):
+            try:
+                self._raw(mode, WORLD_INDEX_ADDR, 1)
+                self.mode = mode
+                break
+            except (IOError, socket.timeout) as exc:
+                errors.append(f"READ_CORE_{mode}: {exc}")
+        if self.mode is None:
+            raise IOError("; ".join(errors))
+        if self.swap is None:
+            # READ_CORE_RAM (the RetroAchievements memory map) gives Mega
+            # Drive RAM with byte pairs swapped, so default to swapping there.
+            self.swap = (self.mode == "RAM")
+            # The cartridge header says "SEGA" at $100; if RetroArch returns
+            # it as "ESAG", this core swaps byte pairs.
+            if self.mode == "MEMORY":
+                try:
+                    hdr = self._raw("MEMORY", 0x100, 4)
+                    if hdr == b"ESAG":
+                        self.swap = True
+                except (IOError, socket.timeout):
+                    pass
+        print(f"[ RETROARCH ] Connected using READ_CORE_{self.mode}, "
+              f"byte swap {'on' if self.swap else 'off'}")
+
+    def read(self, address, length):
+        if self.mode is None:
+            self._detect()
+        if not self.swap:
+            out = bytearray()
+            pos = address
+            while pos < address + length:
+                n = min(READ_CHUNK, address + length - pos)
+                out += self._raw(self.mode, pos, n)
+                pos += n
+            return bytes(out)
+        # swapped core: read whole even-aligned words, then un-swap
+        start = address & ~1
+        end = (address + length + 1) & ~1
+        raw = bytearray()
+        pos = start
+        while pos < end:
+            n = min(READ_CHUNK, end - pos)
+            raw += self._raw(self.mode, pos, n)
+            pos += n
+        for i in range(0, len(raw), 2):
+            raw[i], raw[i + 1] = raw[i + 1], raw[i]
+        off = address - start
+        return bytes(raw[off:off + length])
+
+    def reset(self):
+        self.mode = None
+        self.swap = SWAP_BYTES
+
+
+def build_sample_line(ra):
+    """Return the same line tracker.lua wrote, built from RetroArch RAM."""
+    block = ra.read(BLOCK_START, BLOCK_END - BLOCK_START)
+
+    def u8(addr):
+        return block[addr - BLOCK_START]
+
+    res = {name: 0 for name in ITEM_ORDER}
+    for addr in range(INVENTORY_START, INVENTORY_START + 40):
+        name = ID_TO_ITEM.get(u8(addr))
+        if name == "amber":
+            res["amber"] += 1
+        elif name:
+            res[name] = 1
+    for addr in CHARACTER_EQUIP_SLOTS:
+        name = ID_TO_ITEM.get(u8(addr))
+        if name and name != "amber":
+            res[name] = 1
+
+    q_flags = [u8(EVENT_FLAGS_START + i) for i in range(101)]
+    c_flags = [u8(CHEST_FLAGS_START + i) for i in range(32)]
+    world = u8(WORLD_INDEX_ADDR)
+    ptr = ra.read(MAP_POINTER_ADDR, 2)
+    map_pointer = (ptr[0] << 8) | ptr[1]
+
+    fields = [world] + q_flags + c_flags + [res[n] for n in ITEM_ORDER]
+    return ",".join(str(v) for v in fields) + f",{map_pointer:04X}"
+
+
+def retroarch_ram_watcher():
+    global warmup_until
+    warmup_until = time.time() + WARMUP_SECONDS
+    print(f"[ RETROARCH ] Polling {RETROARCH_HOST}:{RETROARCH_PORT} "
+          f"every {POLL_INTERVAL}s...")
+    ra = RetroArchRAM()
+    waiting_msg_shown = False
+    while True:
+        try:
+            handle_sample(build_sample_line(ra))
+            waiting_msg_shown = False
+        except (IOError, OSError, socket.timeout, ValueError) as exc:
+            # RetroArch closed, in the menu with no game, or core not ready
+            ra.reset()
+            if not waiting_msg_shown:
+                print(f"\n[ RETROARCH ] Waiting for a running game ({exc})")
+                waiting_msg_shown = True
+            time.sleep(RECONNECT_DELAY)
+            continue
+        except Exception as exc:
+            print(f"\n[ RETROARCH ] {exc}")
+        time.sleep(POLL_INTERVAL)
+
+
+def run_check():
+    """Print what the bridge reads, to compare against the game screen."""
+    ra = RetroArchRAM()
+    try:
+        line = build_sample_line(ra)
+    except Exception as exc:
+        print(f"Could not read RAM: {exc}")
+        print("Is a game running in RetroArch with Network Commands on?")
+        return
+    print(f"Command: READ_CORE_{ra.mode}   byte swap now: {'on' if ra.swap else 'off'}"
+          f"   (SWAP_BYTES setting: {SWAP_BYTES})")
+    print("Tokens in sample line:", len(line.split(",")), f"(needs {MIN_TOKENS})")
+    print()
+
+    print("Byte order test: stand anywhere in the game, then compare the")
+    print("two readings below. The right one is whichever looks sensible.")
+    print()
+    raw = ra.read(0xFFF100, 0x340)          # flags .. inventory, current order
+    flip = bytearray(raw)
+    for i in range(0, len(flip), 2):
+        flip[i], flip[i + 1] = flip[i + 1], flip[i]
+    cur = "True" if ra.swap else "False"
+    alt = "False" if ra.swap else "True"
+
+    def packed(buf):
+        """The game keeps its item list packed: no item after an empty slot."""
+        inv = buf[INVENTORY_START - 0xFFF100:INVENTORY_START - 0xFFF100 + 40]
+        seen_empty = False
+        for b in inv:
+            if b == 0:
+                seen_empty = True
+            elif seen_empty:
+                return False
+        return True
+
+    ptr = ra.read(MAP_POINTER_ADDR, 2)
+    p_cur = (ptr[0] << 8) | ptr[1]
+    p_alt = (ptr[1] << 8) | ptr[0]
+    for label, swap, buf, mp in (("A", cur, raw, p_cur), ("B", alt, flip, p_alt)):
+        inv = buf[INVENTORY_START - 0xFFF100:INVENTORY_START - 0xFFF100 + 40]
+        town = REENTRANCE_MAP_POINTERS.get(f"{mp:04X}", "")
+        print(f"  {label}) SWAP_BYTES = {swap}")
+        print(f"     inventory : {' '.join(f'{b:02x}' for b in inv[:16])} ...")
+        print(f"     item list packed (no item after a gap): {'yes' if packed(buf) else 'NO'}")
+        print(f"     map pointer: {mp:04X} {('= ' + town) if town else ''}")
+    print()
+    pa, pb = packed(raw), packed(flip)
+    if pa and not pb:
+        print(f"Result: A is right. SWAP_BYTES = {cur} (current reading).")
+    elif pb and not pa:
+        print(f"Result: B is right. Set SWAP_BYTES = {alt} in relay_retroarch.py.")
+    else:
+        print("Result: can't tell from the item list (an even number of items).")
+        print("Pick up or drop one item, or stand in a town you've visited")
+        print("(the right reading names the town), then run --check again.")
+    print()
+    print("Sample line:", line)
+
+
+def emulator_is_active():
+    return last_sample_time > 0 and (time.time() - last_sample_time) < EMULATOR_TIMEOUT
+
+
+def watchdog():
+    global reset_armed
+    was_active = False
+    while True:
+        # Tell the page whenever the game starts or stops being readable,
+        # so the status light changes even if nothing else changed.
+        active = emulator_is_active()
+        if active != was_active:
+            was_active = active
+            broadcast_state()
+        if (last_sample_time
+                and reset_armed
+                and (time.time() - last_sample_time) > DISCONNECT_GRACE):
+            perform_reset()
+            reset_armed = False
+        time.sleep(0.5)
+
+
+# -------------------------------------------------------------------- REST
+@app.route("/")
+def dashboard():
+    """Serve the dashboard locally to avoid public->loopback restrictions."""
+    return send_from_directory(BASE_DIR, "index.html")
+
+
+# The page loads its pictures from images/ and maps/ next to it.
+@app.route("/images/<path:filename>")
+def images(filename):
+    return send_from_directory(os.path.join(BASE_DIR, "images"), filename)
+
+
+@app.route("/maps/<path:filename>")
+def maps(filename):
+    return send_from_directory(os.path.join(BASE_DIR, "maps"), filename)
+
+@app.route("/data", methods=["GET"])
+def get_data():
+    global remote_toggle_latch, remote_reset_latch
+    with data_lock:
+        payload = dict(game_data)
+        payload["Remote_Toggle"] = remote_toggle_latch
+        payload["Remote_Reset"]  = remote_reset_latch
+        remote_toggle_latch = False
+        remote_reset_latch  = False
+    return jsonify(payload)
+
+
+@app.route("/toggle", methods=["GET", "POST"])
+@app.route("/remote-toggle", methods=["GET", "POST"])
+def remote_toggle():
+    global remote_toggle_latch
+    remote_toggle_latch = True
+    print("\n[ HOTKEY ] Timer start/stop")
+    return jsonify({"status": "success"}), 200
+
+
+@app.route("/reset", methods=["GET", "POST"])
+@app.route("/remote-reset", methods=["GET", "POST"])
+@app.route("/remote_reset", methods=["GET", "POST"])
+@app.route("/reset_timer", methods=["GET", "POST"])
+def remote_reset():
+    global remote_reset_latch
+    remote_reset_latch = True
+    print("\n[ HOTKEY ] Timer reset")
+    return jsonify({"status": "success"}), 200
+
+
+# -------------------------------------------------------------------- main
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="PSIV tracker bridge for RetroArch")
+    parser.add_argument("--check", action="store_true",
+                        help="read RAM once, print it, and exit")
+    args = parser.parse_args()
+    if args.check:
+        run_check()
+        sys.exit(0)
+
+    # Stop early with a clear message if another program holds our ports
+    # (usually the old BizHawk bridge still running).
+    busy = []
+    for host, port in ((WS_HOST, WS_PORT), (HTTP_HOST, HTTP_PORT)):
+        probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            probe.bind((host, port))
+        except OSError:
+            busy.append(port)
+        finally:
+            probe.close()
+    if busy:
+        ports = " and ".join(str(p) for p in busy)
+        print(f"[ ERROR ] Port {ports} already in use by another program.")
+        print("          Usually that's the old bridge (relay_sniffer.py) still running.")
+        print("          See what's using it with:  ss -ltnp | grep -E ':8080|:8765'")
+        print("          Stop it, then start this bridge again.")
+        sys.exit(1)
+
+    threading.Thread(target=retroarch_ram_watcher, daemon=True).start()
+    threading.Thread(target=watchdog, daemon=True).start()
+    threading.Thread(target=run_ws_server, daemon=True).start()
+    threading.Thread(
+        target=lambda: app.run(host=HTTP_HOST, port=HTTP_PORT, threaded=True),
+        daemon=True,
+    ).start()
+
+    # Keep the main thread alive so daemon threads don't die instantly
+    print("[ MAIN ] All background threads started. Bridge running...", flush=True)
+    try:
+        while True:
+            time.sleep(1)
+    except KeyboardInterrupt:
+        print("\n[ SHUTDOWN ] Exiting gracefully...")

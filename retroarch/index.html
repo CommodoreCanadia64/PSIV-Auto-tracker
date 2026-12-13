@@ -1,0 +1,1741 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>PS4 Profound Distortion Tracker</title>
+    <style>
+
+        /* Scrollbar Track */
+::-webkit-scrollbar {
+    width: 3px;
+    height: 6px;
+}
+
+::-webkit-scrollbar-track {
+    background: rgba(0, 0, 0, 0.3);
+    border-radius: 4px;
+}
+
+/* Scrollbar Thumb */
+::-webkit-scrollbar-thumb {
+    background: rgba(0, 229, 255, 0.3);
+    border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: rgba(0, 229, 255, 0.6);
+}
+
+        /* Specific Style for the RESET Button */
+.reset-btn {
+    border-color: rgba(255, 0, 0, 0.5) !important;
+    color: rgba(255, 100, 100, 0.9) !important;
+}
+
+.reset-btn:hover {
+    background: rgba(255, 0, 0, 0.15) !important;
+    border-color: #ff0000 !important;
+    box-shadow: 0 0 10px rgba(255, 0, 0, 0.3);
+}
+
+/* Seed Select Button */
+.seed-btn {
+    border-color: rgba(255, 220, 0, 0.5) !important;
+    color: rgba(255, 220, 0, 0.9) !important;
+}
+
+.seed-btn:hover {
+    background: rgba(255, 220, 0, 0.12) !important;
+    border-color: #ffdc00 !important;
+    box-shadow: 0 0 10px rgba(255, 220, 0, 0.25);
+}
+
+.seed-btn.seed-loaded {
+    border-color: rgba(0, 229, 255, 0.6) !important;
+    color: var(--accent) !important;
+    background: rgba(0, 229, 255, 0.08) !important;
+}
+
+/* Seed info bar */
+#seed-info-bar {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 10px;
+    background: rgba(255, 220, 0, 0.06);
+    border: 1px solid rgba(255, 220, 0, 0.2);
+    border-radius: 6px;
+    font-size: 9px;
+    color: rgba(255, 220, 0, 0.7);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    font-family: 'Courier New', monospace;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+#seed-info-bar.visible {
+    display: flex;
+}
+
+#seed-info-bar span.seed-num {
+    color: rgba(255, 220, 0, 0.95);
+    font-weight: bold;
+}
+
+#objectives-container.ring-hunt-layout .obj-container:nth-child(n+6) {
+    display: none !important;
+}
+.obj-container:not(.done):hover {
+    background: rgba(0, 229, 255, 0.08) !important;
+    border-color: rgba(0, 229, 255, 0.5) !important;
+    border-left-color: var(--accent) !important;
+    box-shadow: 0 0 12px rgba(0, 229, 255, 0.1);
+    transform: translateX(3px);
+}
+
+/* Objective auto-linked indicator */
+.obj-container.linked {
+    border-left-color: rgba(255, 220, 0, 0.6) !important;
+}
+
+.obj-container.linked:not(.done) {
+    border-left-color: rgba(255, 220, 0, 0.8) !important;
+}
+
+        /* Container to pin both to the bottom-left of the glass panel */
+#status-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 10px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 8px;
+    pointer-events: none;
+    flex-shrink: 0;
+}
+
+#status-led {
+    width: 8px; 
+    height: 8px;
+    border-radius: 50%;
+    background-color: #ff0000;
+    box-shadow: 0 0 5px #ff0000;
+    animation: led-static-red 2s infinite ease-in-out;
+}
+
+#status-led.connected {
+    background-color: #00ff00;
+    box-shadow: 0 0 10px #00ff00;
+    animation: led-pulse-green 1.5s infinite cubic-bezier(0.66, 0, 0, 1);
+}
+
+#status-text {
+    font-size: 9px;
+    color: #888;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    font-family: 'Segoe UI', sans-serif;
+    white-space: nowrap;
+}
+
+#status-led.connected + #status-text {
+    color: var(--accent);
+    text-shadow: 0 0 5px rgba(0, 229, 255, 0.5);
+}
+
+:root {
+    --bg: #000;
+    --panel-bg: #1a1a1a;
+    --border: #444;
+    --text: #fff;
+    --accent: #00e5ff;
+    --locked: #711D0C;
+    --pin-ready: #00ff00;
+    --obj-active: #ff0000;
+    --bg-url: url('images/PDgalaxy.png');
+        }
+
+        
+.loc-motavia { 
+    border: 1px solid rgba(255, 136, 0, 0.4) !important; 
+    border-left: 4px solid #ff8800 !important; 
+}
+
+.loc-dezolis { 
+    border: 1px solid rgba(0, 170, 255, 0.4) !important; 
+    border-left: 4px solid #00aaff !important; 
+}
+
+.loc-rykros { 
+    border: 1px solid rgba(255, 0, 255, 0.4) !important; 
+    border-left: 4px solid #ff00ff !important; 
+}
+
+.loc-space { 
+    border: 1px solid rgba(255, 255, 255, 0.4) !important; 
+    border-left: 4px solid #ffffff !important; 
+}
+
+h3 { 
+    margin-top: 0; 
+    border-bottom: 1px solid rgba(0, 229, 255, 0.2); 
+    padding-bottom: 8px; 
+    font-size: 0.85em; 
+    color: var(--accent); 
+    text-transform: uppercase; 
+    letter-spacing: 1px;
+}
+
+@keyframes finalGlow {
+    0% { box-shadow: 0 0 5px var(--pin-ready); transform: translate(-50%, -50%) scale(1); }
+    50% { box-shadow: 0 0 20px var(--pin-ready); transform: translate(-50%, -50%) scale(1.3); }
+    100% { box-shadow: 0 0 5px var(--pin-ready); transform: translate(-50%, -50%) scale(1); }
+}
+
+@keyframes led-pulse-green {
+    0% { 
+        box-shadow: 0 0 0 0 rgba(0, 255, 0, 0.7); 
+        transform: scale(0.95);
+    }
+    70% { 
+        box-shadow: 0 0 0 12px rgba(0, 255, 0, 0); 
+        transform: scale(1);
+    }
+    100% { 
+        box-shadow: 0 0 0 0 rgba(0, 255, 0, 0); 
+        transform: scale(0.95);
+    }
+}
+
+@keyframes led-static-red {
+    0%, 100% { box-shadow: 0 0 5px #ff0000; opacity: 1; }
+    50% { box-shadow: 0 0 2px #ff0000; opacity: 0.8; }
+}
+
+#status-led {
+    width: 10px; 
+    height: 10px;
+    border-radius: 50%;
+    margin-right: 5px;
+    background-color: #ff0000;
+    animation: led-static-red 2s infinite ease-in-out;
+}
+
+#status-led.connected {
+    background-color: #00ff00;
+    animation: led-pulse-green 1.5s infinite cubic-bezier(0.66, 0, 0, 1);
+}
+
+body {
+    background-image: linear-gradient(rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.6)), 
+                      var(--bg-url); 
+    background-size: cover;
+    background-position: center;
+    background-attachment: fixed;
+    background-repeat: no-repeat;
+    background-color: #000;
+    color: var(--text);
+    font-family: 'Courier New', Courier, monospace;
+    margin: 0; padding: 10px;
+    display: flex; flex-direction: column; height: 100vh;
+    box-sizing: border-box; 
+    overflow: hidden;
+}
+
+.item { 
+    width: 68px; 
+    height: 72px; 
+    cursor: pointer; 
+    filter: grayscale(1) brightness(0.4); 
+    transition: all 0.2s ease;
+    image-rendering: pixelated; 
+    display: flex; 
+    flex-direction: column; 
+    align-items: center;
+    justify-content: flex-start;
+    border: 1px solid #333;
+    border-radius: 4px;
+    box-sizing: border-box;
+    padding-top: 2px;
+    position: relative;
+}
+
+.item img { 
+    width: 44px; 
+    height: 44px; 
+    object-fit: contain; 
+}
+
+.item-name {
+    font-size: 10px;
+    color: #aaa;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    width: 100%;
+    padding: 0 2px;
+    line-height: 1;
+    margin-top: 2px;
+    font-family: 'Segoe UI', sans-serif;
+    pointer-events: none;
+}
+
+.item.active .item-name {
+    color: var(--accent);
+    text-shadow: 0 0 3px rgba(0, 229, 255, 0.4);
+}
+
+.tab-bar { 
+    display: flex; 
+    justify-content: center; 
+    gap: 10px; 
+    margin-bottom: 15px; 
+    flex-wrap: wrap; 
+    align-items: center; 
+    background: rgba(0, 0, 0, 0.7) !important; 
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid rgba(0, 229, 255, 0.6);
+    border-radius: 12px;
+    padding: 10px 20px;
+    position: relative;
+    padding-left: 50px;
+}
+
+.tab-btn {
+    background: rgba(255, 255, 255, 0.05); 
+    color: white; 
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    padding: 6px 16px; 
+    border-radius: 8px; 
+    cursor: pointer; 
+    font-size: 11px;
+    transition: all 0.2s ease;
+}
+
+.mode-btn, button[onclick*="toggleRetraceMode"] {
+    color: var(--accent) !important;
+    border-color: rgba(0, 229, 255, 0.3) !important;
+}
+
+.active-mode { 
+    background-color: var(--obj-active) !important;
+    color: white !important; 
+}
+
+.obj-container.wonder-masked .obj-input {
+    color: transparent !important;
+    text-shadow: none !important;
+    cursor: default;
+    pointer-events: none;
+    position: relative;
+}
+
+.obj-container.wonder-masked .obj-input::after {
+    content: "????????????";
+    color: #fff;
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
+    z-index: 10;
+}
+
+.retrace-active { 
+    background: rgba(46, 41, 146, 0.6) !important;
+    border-color: var(--accent) !important;
+}
+
+.tab-btn:hover {
+    background: rgba(0, 229, 255, 0.15);
+    border-color: var(--accent);
+}
+
+.timer-container { 
+    display: flex; 
+    align-items: center; 
+    gap: 10px; 
+    background: rgba(0, 0, 0, 0.3); 
+    padding: 6px 15px; 
+    border: 1px solid rgba(255, 255, 255, 0.1); 
+    border-radius: 8px; 
+}
+
+.retrace-only { display: none !important; }
+body.show-retrace .retrace-only { display: block !important; }
+body.show-retrace div.retrace-only.loc-container { display: flex !important; }
+.retrace-active { background: #7b1fa2 !important; border-color: #e040fb !important; box-shadow: 0 0 10px #7b1fa2; }
+
+.map-pin {
+    position: absolute;
+    border: 2px solid #000000; 
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    cursor: pointer; 
+    z-index: 10;
+    box-shadow: 0 0 5px #000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-family: Arial, sans-serif;
+    font-weight: bold;
+    color: #000;
+}
+
+.map-pin.pin-sm { width: 16px; height: 16px; font-size: 11px; }
+.map-pin.pin-lg { width: 25px; height: 25px; font-size: 13px; }
+
+.map-pin.orange {
+    background-color: #ff7b00 !important; 
+    border: 2px solid #FFFFFF;
+    box-shadow: 0 0 5px rgba(0, 0, 0, 0.5);
+    color: #000000 !important;
+}
+    
+.map-pin.locked { 
+    background: var(--locked); 
+    box-shadow: 0 0 8px var(--locked);
+    border: 1px solid #ffffff; 
+    color: #fff; 
+}
+
+.map-pin.accessible { 
+    background: var(--pin-ready); 
+    box-shadow: 0 0 8px var(--pin-ready); 
+}
+
+.map-pin.cleared { 
+    background: gray; 
+    opacity: 0.7; 
+}
+
+.map-pin.accessible[title*="The Edge"] { 
+    animation: finalGlow 1.5s infinite ease-in-out; 
+}
+
+#map-resizer-wrap {
+    display: block; 
+    width: 100%; 
+    height: 560px; 
+    margin-bottom: 15px; 
+    box-sizing: border-box;
+    background: rgba(0, 0, 0, 0.8) !important; 
+    backdrop-filter: blur(15px);
+    -webkit-backdrop-filter: blur(15px);
+    border: 1px solid rgba(0, 229, 255, 0.2);
+    border-radius: 12px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+    padding: 15px;
+    overflow: hidden; 
+    resize: none; 
+}
+
+#maps-container {
+    display: grid; 
+    grid-template-columns: repeat(2, 400px); 
+    justify-content: center; 
+    gap: 15px;
+    align-content: start; 
+    height: 100%; 
+    width: 100%; 
+    overflow: hidden; 
+    background: transparent !important;
+}
+
+.map-box {
+    position: relative; 
+    height: 250px !important; 
+    width: 400px !important; 
+    border: 1px solid rgba(255, 255, 255, 0.1); 
+    background-color: #111; 
+    background-size: 100% 100%; 
+    background-repeat: no-repeat; 
+    flex: none !important; 
+    border-radius: 4px;
+}
+
+.bottom-panels { 
+    flex: 1; 
+    display: flex; 
+    gap: 10px; 
+    overflow: hidden;
+}
+
+.panel { 
+    background: rgba(10, 10, 10, 0.6) !important;
+    backdrop-filter: blur(15px);
+    -webkit-backdrop-filter: blur(15px);
+    border: 1px solid rgba(0, 229, 255, 0.377);
+    border-radius: 8px;
+    padding: 12px; 
+    overflow-x: hidden !important;
+    overflow-y: auto !important; 
+    position: relative; 
+    flex: 0 0 auto; 
+    width: 280px; 
+    box-shadow: 0 4px 30px rgba(0, 0, 0, 0.6);
+}
+
+.resize-handle {
+    position: absolute;
+    top: 0;
+    right: -4px;
+    width: 8px;
+    height: 100%;
+    cursor: ew-resize;
+    z-index: 100;
+    border-radius: 4px;
+    background: rgba(0, 229, 255, 0.08);
+    transition: background 0.2s;
+}
+
+.resize-handle:hover {
+    background: rgba(0, 229, 255, 0.3);
+    box-shadow: 0 0 8px rgba(0, 229, 255, 0.3);
+}
+
+.locations-panel { flex: 1 1 auto !important; width: auto; resize: none; }
+h3 { margin-top: 0; border-bottom: 1px solid var(--border); padding-bottom: 5px; font-size: 0.9em; color: #aaa; }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 4px; }
+
+.item { 
+    width: 68px; 
+    height: 75px; 
+    cursor: pointer; 
+    filter: grayscale(1) brightness(0.4); 
+    transition: all 0.2s ease;
+    image-rendering: pixelated; 
+    display: flex; 
+    flex-direction: column; 
+    align-items: center;
+    border: 1px solid #333;
+    border-radius: 4px;
+    box-sizing: border-box;
+}
+
+.item.active { 
+    filter: grayscale(0) brightness(1) drop-shadow(0 0 5px rgba(0, 229, 255, 0.3)); 
+    border: 1px solid rgba(0, 229, 255, 0.4);
+    background: rgba(0, 229, 255, 0.05);
+}
+
+.item img { width: 60px; height: 60px; object-fit: contain; }
+
+.counter { position: absolute; bottom: 8px; right: 4px; font-size: 14px; color: var(--accent); font-weight: bold; background: rgba(0,0,0,0.6); padding: 0 2px; }
+
+.objectives-grid { 
+    display: flex; 
+    flex-direction: column; 
+    gap: 10px; 
+    align-items: flex-start; 
+}
+
+.obj-container { 
+    display: flex; 
+    align-items: center; 
+    background: rgba(20, 20, 20, 0.6); 
+    border: 1px solid #333;
+    border-left: 4px solid var(--accent); 
+    border-radius: 4px; 
+    margin-bottom: 4px; 
+    width: 250px !important; 
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    backdrop-filter: blur(5px);
+    position: relative;
+    overflow: hidden;
+}
+
+.obj-container:not(.done) {
+    box-shadow: 0 0 10px rgba(0, 229, 255, 0.05);
+}
+
+.obj-container.done { 
+    border-color: #222 !important;
+    border-left-color: #400 !important;
+    background: rgba(10, 0, 0, 0.6) !important;
+    opacity: 0.5;
+    transform: translateX(5px);
+}
+
+.obj-container.linked:not(.done) {
+    border-left-color: rgba(255, 200, 0, 0.8) !important;
+    box-shadow: 0 0 8px rgba(255, 200, 0, 0.08) !important;
+}
+
+.obj-input { 
+    background: transparent; 
+    border: none; 
+    color: #fff; 
+    font-size: 20px; 
+    padding: 6px 12px; 
+    font-family: inherit; 
+    outline: none; 
+    width: 100%; 
+    transition: all 0.3s;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.obj-container.done .obj-input {
+    color: #555 !important;
+    text-decoration: line-through;
+    filter: blur(0.3px);
+}
+
+#objectives-container.ring-hunt-layout .obj-container:nth-child(n+6) {
+    display: none !important;
+}
+
+#grid-locations { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+
+.loc-container {
+    background: rgba(255, 255, 255, 0.03) !important;
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+    display: flex; 
+    flex-direction: column; 
+    gap: 2px; 
+    padding: 6px; 
+    border-radius: 4px; 
+    transition: all 0.2s ease;
+    margin-bottom: 4px;
+}
+
+.loc-container:hover {
+    background: rgba(0, 229, 255, 0.05) !important;
+    border-color: rgba(0, 229, 255, 0.3) !important;
+    transform: translateX(1px);
+}
+
+.loc-title { 
+    font-size: 14px; 
+    color: #acabab; 
+    font-weight: bold; 
+    text-transform: uppercase; 
+}
+
+.loc-input {
+    background: #000;
+    border: 1px solid #444;
+    color: var(--accent); 
+    padding: 2px 4px;
+    font-size: 14px;
+    outline: none;
+    height: 24px;
+    text-shadow: 0 0 5px rgba(0, 229, 255, 0.3);
+}
+
+.loc-input::placeholder {
+    color: #555;
+    text-shadow: none;
+}
+
+.timer-container { display: flex; align-items: center; gap: 10px; background: #111; padding: 4px 12px; border: 1px solid #333; border-radius: 10px; }
+#timer-display { font-size: 18px; color: var(--accent); font-weight: bold; min-width: 90px; text-align: center; }
+.timer-btn { background: #333; color: #fff; border: 1px solid #555; cursor: pointer; font-size: 10px; padding: 2px 8px; border-radius: 4px; }
+
+#maps-container.single-view { grid-template-columns: 1fr; align-content: center; }
+#maps-container.single-view .map-box { width: 800px !important; height: 500px !important; max-width: 95%; margin: 0 auto; }
+
+.obj-panel-header {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 5px;
+    margin-bottom: 8px;
+}
+
+.obj-panel-header h3 {
+    margin: 0;
+    border-bottom: none;
+    padding-bottom: 0;
+}
+
+#obj-seed-label {
+    font-size: 8px;
+    color: rgba(255, 200, 0, 0.6);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 120px;
+}
+    </style>
+</head>
+
+<body onkeydown="handleGlobalKeys(event)">
+    <div class="tab-bar">
+    <div id="status-group">
+        <span id="status-led"></span>
+        <span id="status-text">Disconnected</span>
+    </div>
+
+    <button class="tab-btn active" id="btn-all" onclick="switchMap('all', this)">All Planets</button>
+    <button class="tab-btn" onclick="switchMap('motavia', this)">Motavia</button>
+    <button class="tab-btn" onclick="switchMap('dezolis', this)">Dezolis</button>
+    <button class="tab-btn" onclick="switchMap('rykros', this)">Rykros</button>
+    <button class="tab-btn" onclick="switchMap('space', this)">Outer Space</button>
+    
+    <button class="tab-btn mode-btn" onclick="setRingHuntMode()">Ring Hunt Mode</button>
+    <button id="wonder-mode-btn" class="tab-btn mode-btn" onclick="toggleWonderMode()">Wonder Mode</button>
+    <button class="tab-btn" onclick="toggleRetraceMode(this)">Retrance Mode</button>
+    
+    <input type="file" id="bg-upload" accept="image/*" style="display:none" onchange="applyCustomBg(this)">
+    <button class="tab-btn mode-btn" onclick="document.getElementById('bg-upload').click()">Background Select</button>
+
+    <!-- SEED SELECT -->
+    <input type="file" id="seed-upload" accept=".txt" style="display:none" onchange="loadSpoilerFile(this)">
+    <button class="tab-btn seed-btn" id="seed-select-btn" onclick="document.getElementById('seed-upload').click()">Seed Select</button>
+    
+    <!-- Seed info display -->
+    <div id="seed-info-bar">
+        SEED <span class="seed-num" id="seed-num-display">—</span>
+        &nbsp;|&nbsp;
+        <span id="seed-flag-display">—</span>
+    </div>
+
+        <div class="timer-container">
+    <div id="timer-display">00:00:00</div>
+    <button class="timer-btn" id="timer-toggle" onclick="toggleTimer()">START</button>
+    <button class="timer-btn" onclick="resetTimer()">RESET</button>
+</div>
+<button class="tab-btn reset-btn" onclick="resetTracker()">RESET TRACKER</button>
+    </div>
+
+        <div id="map-resizer-wrap">
+        <div id="maps-container"></div>
+    </div>
+
+        <div class="bottom-panels">
+        <div class="panel">
+            <h3>Items</h3>
+        <div id="grid-items" class="grid"></div>
+    </div>
+        <div class="panel">
+            <div class="obj-panel-header">
+                <h3>Objectives</h3>
+                <span id="obj-seed-label"></span>
+            </div>
+        <div id="objectives-container" class="objectives-grid"></div>
+    </div>
+        <div class="panel locations-panel">
+            <h3>Locations</h3>
+        <div id="grid-locations" class="grid" style="grid-template-columns: 1fr;"></div>
+    </div>
+</div>
+
+    <script>
+
+let wonderModeActive = false; 
+
+function toggleWonderMode() {
+    wonderModeActive = !wonderModeActive;
+    const btn = document.getElementById('wonder-mode-btn');
+    if (btn) btn.classList.toggle('active-mode', wonderModeActive);
+    initObjectives();
+}
+
+// ============================================================
+// SPOILER FILE PARSING & SEED DATA
+// ============================================================
+
+let spoilerData = JSON.parse(localStorage.getItem('ps4_spoiler')) || null;
+
+const OBJECTIVE_LOCATION_MAP = {
+    "castle ruler":           { locId: "air_castle",         clearedKey: "AirCastleBasement_Cleared" },
+    "castle guard":           { locId: "air_castle",         clearedKey: "AirCastle_Cleared" },
+    "anger tower":            { locId: "anger",              clearedKey: "TowerofAnger_Cleared" },
+    "bio plant":              { locId: "bio",                clearedKey: "BioPlant_Cleared" },
+    "climate boss":           { locId: "climate",            clearedKey: "ClimateControl_Cleared" },
+    "courage tower":          { locId: "courage",            clearedKey: "TowerofCourage_Cleared" },
+    "esper mansion":          { locId: "esper",              clearedKey: "EsperMansion_Cleared" },
+    "garuberk tower":         { locId: "garuberk",           clearedKey: "GaruberkTower_Cleared" },
+    "hanger":                 { locId: "hanger",             clearedKey: "Hanger_Cleared" },
+    "kuran":                  { locId: "kuran",              clearedKey: "Kuran_Cleared" },
+    "ladea tower":            { locId: "ladea",              clearedKey: "LadeaTower_Cleared" },
+    "machine center":         { locId: "zelan_space",        clearedKey: "Zelan_Cleared" },
+    "molcum":                 { locId: "molcum",             clearedKey: "Molcum_Cleared" },
+    "mile ranch":             { locId: "mile",               clearedKey: "Mile_Cleared" },
+    "monsen fissure":         { locId: "monsen",             clearedKey: "Monsen_Cleared" },
+    "myst vale":              { locId: "myst",               clearedKey: "MystVale_Cleared" },
+    "nurvus":                 { locId: "nurvus",             clearedKey: "Nurvus_Cleared" },
+    "piata basement":         { locId: "piata",              clearedKey: "Piata_Cleared" },
+    "plate system":           { locId: "plate",              clearedKey: "PlateSystem_Cleared" },
+    "rappy cave":             { locId: "rappy",              clearedKey: "RappyCave_Cleared" },
+    "reshel":                 { locId: "reshel",             clearedKey: "Reshel_Cleared" },
+    "soldiers island":        { locId: "soldiers",           clearedKey: "SoldiersIsland_Cleared" },
+    "strength tower":         { locId: "strength",           clearedKey: "Strength_Cleared" },
+    "vahal fort":             { locId: "vahal",              clearedKey: "VahalFort_Cleared" },
+    "weapon boss":            { locId: "weapon",             clearedKey: "WeaponPlant_Cleared" },
+    "wreckage":               { locId: "wreckage",           clearedKey: "Wreckage_Cleared" },
+    "zios fort":              { locId: "ziofort",            clearedKey: "ZiosFort_Cleared" }
+};
+
+function parseSpoilerFile(text) {
+    const result = {
+        seed: null,
+        flagString: null,
+        objectives: [],
+        bosses: {},
+        entrances: {}
+    };
+
+    const lines = text.split('\n');
+    let section = null;
+
+    for (let i = 0; i < lines.length; i++) {
+        const raw = lines[i];
+        const line = raw.trim();
+
+        if (line.startsWith('Seed #:')) {
+            result.seed = line.replace('Seed #:', '').trim();
+            continue;
+        }
+        if (line.startsWith('Flag String:')) {
+            result.flagString = line.replace('Flag String:', '').trim();
+            continue;
+        }
+
+        // Section header recognition
+        if (line === 'Objectives:')     { section = 'objectives'; continue; }
+        if (line === 'Treasures:')      { section = 'treasures'; continue; }
+        if (line === 'Bosses:')         { section = 'bosses'; continue; }
+        if (line === 'Party:')          { section = 'party'; continue; }
+        if (line === 'Location Swaps:' || line === 'Entrances:') { 
+            section = 'entrances'; 
+            continue; 
+        }
+
+        // Skip section lines or unknown content
+        if (line.endsWith(':') && !line.includes('-->')) {
+            // Catches any unhandled section headers
+            continue;
+        }
+
+        // Section data parsing
+        if (section === 'objectives' && line !== '') {
+            result.objectives.push({
+                text: line,
+                locId: null,
+                clearedKey: null,
+            });
+        } else if (section === 'bosses' && line.includes('-->')) {
+            const parts = line.split('-->');
+            if (parts.length === 2) {
+                const locName = parts[0].trim().toLowerCase();
+                const bossName = parts[1].trim();
+                result.bosses[locName] = bossName;
+            }
+        } else if (section === 'entrances' && line.includes('-->')) {
+            const parts = line.split('-->');
+            if (parts.length === 2) {
+                const origin = parts[0].trim().toLowerCase();
+                const destination = parts[1].trim().toLowerCase();
+                result.entrances[origin] = destination;
+            }
+        }
+    }
+
+    // Link objective text to location keys and boss clears
+    for (const objective of result.objectives) {
+        const mapping = resolveObjectiveMapping(objective.text, result.bosses, result.entrances);
+        if (mapping) {
+            objective.locId = mapping.locId;
+            objective.clearedKey = mapping.clearedKey;
+        }
+    }
+
+    return result;
+}
+
+function resolveObjectiveMapping(objName, bosses = null, entrances = null) {
+    let key = objName.toLowerCase().trim();
+
+    // Direct location match
+    if (OBJECTIVE_LOCATION_MAP[key]) {
+        return OBJECTIVE_LOCATION_MAP[key];
+    }
+
+    // If the objective is a Boss name (e.g., "Weapon Boss"), find where that boss is located
+    if (bosses) {
+        for (const [locationName, bossName] of Object.entries(bosses)) {
+            if (bossName.toLowerCase().trim() === key || locationName === key) {
+                const locationMapping = OBJECTIVE_LOCATION_MAP[locationName];
+                if (locationMapping) {
+                    return locationMapping;
+                }
+            }
+        }
+    }
+
+    // Fallback partial matching
+    for (const mapKey of Object.keys(OBJECTIVE_LOCATION_MAP)) {
+        if (key.includes(mapKey) || mapKey.includes(key)) {
+            return OBJECTIVE_LOCATION_MAP[mapKey];
+        }
+    }
+
+    return null;
+}
+
+function loadSpoilerFile(input) {
+    if (!input.files || !input.files[0]) return;
+    const file = input.files[0];
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        const text = e.target.result;
+        spoilerData = parseSpoilerFile(text);
+        localStorage.setItem('ps4_spoiler', JSON.stringify(spoilerData));
+
+        populateObjectivesFromSpoiler();
+        updateSeedDisplay();
+        initObjectives();
+        render();
+        save();
+
+        const btn = document.getElementById('seed-select-btn');
+        if (btn) btn.classList.add('seed-loaded');
+    };
+    reader.readAsText(file);
+    input.value = '';
+}
+
+function populateObjectivesFromSpoiler() {
+    if (!spoilerData || !spoilerData.objectives) return;
+
+    for (let i = 0; i < 8; i++) {
+        const key = `obj-${i + 1}`;
+        const spoilerObj = spoilerData.objectives[i];
+        if (spoilerObj) {
+            const wasActive = objState[key] ? objState[key].active : false;
+            objState[key] = {
+                text: spoilerObj.text,
+                active: wasActive,
+                locId: spoilerObj.locId,
+                clearedKey: spoilerObj.clearedKey,
+                linked: !!(spoilerObj.locId),
+            };
+        } else {
+            if (!objState[key]) {
+                objState[key] = { text: '', active: false, linked: false };
+            }
+        }
+    }
+    localStorage.setItem('ps4_objectives', JSON.stringify(objState));
+}
+
+function updateSeedDisplay() {
+    const bar = document.getElementById('seed-info-bar');
+    const numEl = document.getElementById('seed-num-display');
+    const flagEl = document.getElementById('seed-flag-display');
+    const label = document.getElementById('obj-seed-label');
+
+    if (spoilerData && spoilerData.seed) {
+        numEl.textContent = spoilerData.seed;
+        flagEl.textContent = spoilerData.flagString || '—';
+        bar.classList.add('visible');
+        if (label) label.textContent = `Seed ${spoilerData.seed}`;
+        const btn = document.getElementById('seed-select-btn');
+        if (btn) btn.classList.add('seed-loaded');
+    } else {
+        bar.classList.remove('visible');
+        if (label) label.textContent = '';
+        const btn = document.getElementById('seed-select-btn');
+        if (btn) btn.classList.remove('seed-loaded');
+    }
+}
+
+function syncLinkedObjectives() {
+    let changed = false;
+    for (let i = 1; i <= 8; i++) {
+        const key = `obj-${i}`;
+        const obj = objState[key];
+        if (!obj || !obj.clearedKey) continue;
+
+        const isCleared = state[obj.clearedKey] === true;
+        if (isCleared && !obj.active) {
+            obj.active = true;
+            changed = true;
+        }
+    }
+    if (changed) {
+        localStorage.setItem('ps4_objectives', JSON.stringify(objState));
+        initObjectives();
+    }
+}
+
+const locationChestRegistry = {
+    "piata": ["Piata_Chest_18", "Piata_Chest_19", "Piata_Chest_1A"],
+    "passageway": ["Passageway_Chest_35", "Passageway_Cleared"],
+    "ziofort": ["ZioFort_Chest_39", "ZioFort_Chest_3A", "ZioFort_Chest_3B", "ZioFort_Chest_3C", "ZioFort_Chest_3D", "ZioFort_Chest_3E"],
+    "nurvus": ["Nurvus_Chest_4D", "Nurvus_Chest_4E", "Nurvus_Chest_4F", "Nurvus_Chest_51", "Nurvus_Chest_52"],
+    "birth": ["BirthValley_Chest_1B", "BirthValley_Chest_1C", "BirthValley_Cleared"],
+    "bio": ["BioPlant_Chest_26", "BioPlant_Chest_29", "BioPlant_Chest_2B", "BioPlant_Chest_2C"],
+    "wreckage": ["Wreckage_Chest_2D", "Wreckage_Chest_2E", "Wreckage_Chest_2F", "Wreckage_Chest_30", "Wreckage_Chest_31"],
+    "vahal": ["VahalFort_Chest_8C", "VahalFort_Chest_8D", "VahalFort_Chest_8E", "VahalFort_Chest_8F", "VahalFort_Chest_90"],
+    "valley": ["ValleyMaze_Chest_1D", "ValleyMaze_Cleared"],
+    "aiedo": ["Aiedo_Chest_32", "Aiedo_Cleared"],
+    "soldiers": ["SoldiersIsland_Chest_86", "SoldiersIsland_Chest_87", "SoldiersIsland_Chest_88", "SoldiersIsland_Chest_89", "SoldiersIsland_Chest_8A", "SoldiersIsland_Cleared"],
+    "plate": ["PlateSystem_Chest_3F", "PlateSystem_Chest_40", "PlateSystem_Chest_41", "PlateSystem_Chest_42", "PlateSystem_Chest_43", "PlateSystem_Chest_44", "PlateSystem_Chest_45", "PlateSystem_Chest_46"],
+    "tonoe": ["Tonoe_Chest_1F", "Tonoe_Chest_20", "Tonoe_Chest_21", "Tonoe_Chest_22", "Tonoe_Chest_23", "Tonoe_Chest_24", "Tonoe_Chest_A6", "Tonoe_Cleared"],
+    "ladea": ["LadeaTower_Cleared", "LadeaTower_Chest_47", "LadeaTower_Chest_48", "LadeaTower_Chest_49", "LadeaTower_Chest_4A", "LadeaTower_Chest_4B", "LadeaTower_Chest_A8"],
+    "myst": ["MystVale_Chest_63", "MystVale_Chest_64"],
+    "climate": ["ClimateControl_Chest_65", "ClimateControl_Chest_66", "ClimateControl_Chest_67", "ClimateControl_Chest_68", "ClimateControl_Chest_69", "ClimateControl_Chest_6A"],
+    "garuberk": ["GaruberkTower_Chest_10", "GaruberkTower_Chest_11", "GaruberkTower_Chest_12", "GaruberkTower_Chest_13", "GaruberkTower_Chest_14", "GaruberkTower_Chest_15", "GaruberkTower_Chest_16", "GaruberkTower_Chest_17"],
+    "esper": ["EsperMansion_Chest_6C", "EsperMansion_Chest_6D", "EsperMansion_Chest_6E", "EsperMansion_Chest_6F"],
+    "gumbious": ["GumbiousTemple_Chest_70", "GumbiousTemple_Chest_71", "GumbiousTemple_Chest_72", "GumbiousTemple_Cleared"],
+    "weapon": ["WeaponPlant_Cleared", "WeaponPlant_Chest_74", "WeaponPlant_Chest_76", "WeaponPlant_Chest_77"],
+    "hanger": ["Hangar_Chest_59", "Hangar_Chest_5A"],
+    "strength": ["Strength_Cleared", "TowerOfStrength_Chest_95", "TowerOfStrength_Chest_96", "TowerOfStrength_Chest_97", "TowerOfStrength_Chest_98", "TowerOfStrength_Chest_99", "TowerOfStrength_Chest_A1", "TowerOfStrength_Chest_A2"],
+    "silence": ["SilenceTower_Chest_91", "Silence_Cleared", "SilenceTower_Chest_93", "SilenceTower_Chest_94"],
+    "courage": ["TowerofCourage_Cleared", "TowerOfCourage_Chest_9B", "TowerOfCourage_Chest_9C", "TowerOfCourage_Chest_9D", "TowerOfCourage_Chest_9E", "TowerOfCourage_Chest_A4", "TowerOfCourage_Chest_A5"],
+    "anger": ["TowerOfAnger_Chest_9F", "TowerOfAnger_Chest_A0"],
+    "zelan_space": ["Zelan_Chest_53", "Zelan_Chest_54", "Zelan_Chest_55", "Zelan_Chest_56", "Zelan_Chest_57", "Zelan_Chest_0B"],
+    "kuran": ["Kuran_Chest_5C", "Kuran_Chest_5E", "Kuran_Chest_5F", "Kuran_Chest_60", "Kuran_Chest_61", "Kuran_Chest_62"],
+    "air_castle": ["AirCastle_Chest_79", "AirCastle_Chest_7A", "AirCastle_Chest_7B", "AirCastle_Chest_7C", "AirCastle_Chest_7D", "AirCastle_Chest_7E", "AirCastle_Chest_7F", "AirCastle_Chest_80", "AirCastle_Chest_81", "AirCastle_Chest_82"],
+    "air_castle_basement": ["AirCastle_Chest_84", "AirCastle_Chest_85", "AirCastle_Chest_0C"],
+    "space": ["Space_Chest_0D", "Space_Chest_A1", "Space_Chest_A2", "Space_Chest_A3", "Space_Chest_A5"]
+};
+
+function initResizeHandles() {
+    document.querySelectorAll('.panel').forEach(panel => {
+        const handle = document.createElement('div');
+        handle.className = 'resize-handle';
+        panel.appendChild(handle);
+        handle.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            const startX = e.clientX;
+            const startWidth = panel.offsetWidth;
+            const onMove = (e) => { panel.style.width = `${Math.max(150, startWidth + (e.clientX - startX))}px`; };
+            const onUp = () => { document.removeEventListener('mousemove', onMove); document.removeEventListener('mouseup', onUp); };
+            document.addEventListener('mousemove', onMove);
+            document.addEventListener('mouseup', onUp);
+        });
+    });
+}
+
+function applyCustomBg(input) {
+    if (input.files && input.files[0]) {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const dataUrl = e.target.result;
+            document.documentElement.style.setProperty('--bg-url', `url('${dataUrl}')`);
+            document.body.style.backgroundImage = `linear-gradient(rgba(0,0,0,0.2), rgba(0,0,0,0.6)), url('${dataUrl}')`;
+            try { localStorage.setItem('ps4_custom_bg', dataUrl); } catch (err) { console.warn("Image too large to cache:", err); }
+        };
+        reader.readAsDataURL(input.files[0]);
+    }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+    const savedCustomBg = localStorage.getItem('ps4_custom_bg');
+    if (savedCustomBg) {
+        document.documentElement.style.setProperty('--bg-url', `url('${savedCustomBg}')`);
+        document.body.style.backgroundImage = `linear-gradient(rgba(0,0,0,0.2), rgba(0,0,0,0.6)), url('${savedCustomBg}')`;
+    }
+});
+
+function toggleRetraceMode(btn) {
+    const isRetrace = document.body.classList.toggle('show-retrace');
+    btn.classList.toggle('retrace-active', isRetrace);
+    btn.style.color = "";
+    save(); 
+}
+
+let ringHuntActive = false;
+let state = JSON.parse(localStorage.getItem('ps4_state')) || {};
+let objState = JSON.parse(localStorage.getItem('ps4_objectives')) || {};
+let locState = JSON.parse(localStorage.getItem('ps4_locations')) || {};
+let clearedLocs = JSON.parse(localStorage.getItem('ps4_cleared')) || {};
+
+const mapData = { dezolis: 'maps/dezolis.png', motavia: 'maps/motavia.png', rykros: 'maps/rykros.png', space: 'maps/space.png' };
+const mapDimensions = { motavia: { w: 800, h: 662 }, dezolis: { w: 800, h: 339 }, rykros: { w: 365, h: 365 }, space: { w: 320, h: 225 } };
+
+const itemsData = [
+    { "name": "AeroPrism", "label": "AeroPrism", "type": "Toggle", "img": "images/aeroprism.png" },
+    { "name": "Alshline", "label": "Alshline", "type": "Toggle", "img": "images/alshline.png" },
+    { "name": "EclipseTorch", "label": "Eclipse Torch", "type": "Toggle", "img": "images/torch.png" },
+    { "name": "Elsydeon", "label": "Elsydeon", "type": "Toggle", "img": "images/elsydeon.png" },
+    { "name": "Hydrofoil", "label": "Hydrofoil", "type": "Toggle", "img": "images/hydrofoil.png" },
+    { "name": "Icedigger", "label": "Icedigger", "type": "Toggle", "img": "images/icedigger.png" },
+    { "name": "Sapphire", "label": "Sapphire", "type": "Toggle", "img": "images/sapphire.png" },
+    { "name": "Frademantl", "label": "Frademantl", "type": "Toggle", "img": "images/frademantl.png" },
+    { "name": "Psychowand", "label": "Psycho Wand", "type": "Toggle", "img": "images/psycowand.png" },
+    { "name": "machinekey", "label": "Machine Key", "type": "Toggle", "img": "images/machinekey.png" },
+    { "name": "platekey", "label": "Plate Key", "type": "Toggle", "img": "images/platekey.png" },
+    { "name": "vahalkey", "label": "Vahal Key", "type": "Toggle", "img": "images/vahalkey.png" },
+    { "name": "Algo Ring", "label": "Algo Ring", "type": "Toggle", "img": "images/aring.png" },
+    { "name": "Mota Ring", "label": "Mota Ring", "type": "Toggle", "img": "images/mring.png" },
+    { "name": "Dezo Ring", "label": "Dezo Ring", "type": "Toggle", "img": "images/dring.png" },
+    { "name": "Palm Ring", "label": "Palm Ring", "type": "Toggle", "img": "images/pring.png" },
+    { "name": "Rykr Ring", "label": "Rykr Ring", "type": "Toggle", "img": "images/rring.png" },
+    { "name": "ambereye", "label": "Amber-Eye", "type": "consumable", "img": "images/ambereye.png", "max_quantity": 5 }
+];
+
+const locationsData = [
+    // --- MOTAVIA ---
+    { id: "aiedo", title: "Aiedo", x: 110, y: 156, planet: "motavia", totalChests: 2 },
+    { id: "bio", title: "Bio-Plant", x: 360, y: 220, planet: "motavia", req: "Alshline", totalChests: 4 },
+    { id: "birth", title: "Birth Valley", x: 315, y: 225, planet: "motavia", req: "Alshline", totalChests: 3 },
+    { id: "kadary", title: "Kadary", x: 155, y: 220, planet: "motavia" },
+    { id: "retrace-krup", title: "Krup - Retrance", x: 355, y: 470, planet: "motavia", isRetrance: true },
+    { id: "ladea", title: "Ladea Tower", x: 680, y: 420, planet: "motavia", either: ["Hydrofoil", "Icedigger"], totalChests: 7 },
+    { id: "mile", title: "Mile", x: 210, y: 300, planet: "motavia" },
+    { id: "molcum", title: "Molcum", x: 265, y: 480, planet: "motavia" },
+    { id: "monsen", title: "Monsen", x: 590, y: 292, planet: "motavia", either: ["Hydrofoil", "Icedigger"] },
+    { id: "retrace-nalya", title: "Nalya - Retrance", x: 255, y: 100, planet: "motavia", isRetrance: true },
+    { id: "nurvus", title: "Nurvus", x: 185, y: 265, planet: "motavia", req: "Psychowand", totalChests: 5 },
+    { id: "passageway", title: "Passageway", x: 100, y: 194, planet: "motavia", totalChests: 2 },
+    { id: "piata", title: "Piata", x: 150, y: 425, planet: "motavia", totalChests: 3 },
+    { id: "plate", title: "Plate System", x: 645, y: 226, planet: "motavia", req: "platekey", either: ["Hydrofoil", "Icedigger"], totalChests: 8 },
+    { id: "rappy", title: "Rappy Cave", x: 720, y: 515, planet: "motavia", req: "Hydrofoil" },
+    { id: "soldiers", title: "Soldiers' Island", x: 390, y: 470, planet: "motavia", req: "Hydrofoil", totalChests: 6 },
+    { id: "retrace-termi", title: "Termi - Retrance", x: 740, y: 350, planet: "motavia", isRetrance: true, either: ["Hydrofoil", "Icedigger"] },
+    { id: "edge", title: "The Edge", x: 175, y: 330, planet: "motavia" },
+    { id: "tonoe", title: "Tonoe", x: 490, y: 246, planet: "motavia", req: "Sapphire", totalChests: 8 },
+    { id: "retrace-torinco", title: "Torinco - Retrance", x: 640, y: 545, planet: "motavia", isRetrance: true, req: "Hydrofoil" },
+    { id: "retrace-uzo", title: "Uzo - Retrance", x: 35, y: 580, planet: "motavia", isRetrance: true, req: "Hydrofoil" },
+    { id: "vahal", title: "Vahal Fort", x: 530, y: 90, planet: "motavia", reqs: ["vahalkey", "Hydrofoil"], totalChests: 5 },
+    { id: "valley", title: "ValleyMaze", x: 420, y: 348, planet: "motavia", req: "Sapphire", totalChests: 2 },
+    { id: "wreckage", title: "Wreckage", x: 238, y: 74, planet: "motavia", totalChests: 5 },
+    { id: "zelan_space", title: "Zelan", x: 375, y: 555, planet: "motavia", req: "machinekey", totalChests: 6 },
+    { id: "ziofort", title: "Zio's Fort", x: 155, y: 270, planet: "motavia", totalChests: 6 },
+
+    // --- DEZOLIS ---
+    { id: "climate", title: "Climate Control", x: 420, y: 38, planet: "dezolis", req: "Icedigger", totalChests: 6 },
+    { id: "esper", title: "Esper Mansion", x: 785, y: 150, planet: "dezolis", reqs: ["Frademantl", "Icedigger"], totalChests: 4 },
+    { id: "garuberk", title: "Garuberk Tower", x: 630, y: 15, planet: "dezolis", reqs: ["EclipseTorch", "Icedigger"], totalChests: 8 },
+    { id: "gumbious", title: "Gumbious Temple", x: 420, y: 185, planet: "dezolis", req: "Icedigger", totalChests: 4 },
+    { id: "retrace-jut", title: "Jut - Retrance", x: 405, y: 205, planet: "dezolis", isRetrance: true, req: "Icedigger" },
+    { id: "retrace-meese", title: "Meese - Retrance", x: 500, y: 135, planet: "dezolis", isRetrance: true, req: "Icedigger" },
+    { id: "myst", title: "Myst Vale", x: 118, y: 10, planet: "dezolis", req: "Icedigger", totalChests: 2 },
+    { id: "retrace-raja", title: "Raja Temple - Retrance", x: 120, y: 250, planet: "dezolis", isRetrance: true },
+    { id: "reshel", title: "Reshel", x: 420, y: 120, planet: "dezolis", req: "Icedigger" },
+    { id: "retrace-ryuon", title: "Ryuon - Retrance", x: 110, y: 220, planet: "dezolis", isRetrance: true },
+    { id: "hanger", title: "Tyler/Hangar", x: 35, y: 190, planet: "dezolis", totalChests: 2 },
+    { id: "weapon", title: "Weapon Plant", x: 278, y: 258, planet: "dezolis", req: "Icedigger", totalChests: 4 },
+    { id: "retrace-zosa", title: "Zosa - Retrance", x: 210, y: 90, planet: "dezolis", isRetrance: true, req: "Icedigger" },
+
+    // --- RYKROS ---
+    { id: "silence", title: "Silence Tower", x: 185, y: 180, planet: "rykros", totalChests: 4 },
+    { id: "anger", title: "Tower of Anger", x: 80, y: 320, planet: "rykros", req: "Elsydeon", totalChests: 2 },
+    { id: "courage", title: "Tower of Courage", x: 305, y: 315, planet: "rykros", totalChests: 6 },
+    { id: "strength", title: "Tower of Strength", x: 72, y: 45, planet: "rykros", totalChests: 8 },
+
+    // --- SPACE ---
+    { id: "air_castle", title: "Air Castle", x: 90, y: 135, planet: "space", req: "AeroPrism", totalChests: 10 },
+    { id: "air_castle_basement", title: "Air Castle Basement", x: 90, y: 165, planet: "space", req: "AeroPrism", totalChests: 3 },
+    { id: "kuran", title: "Kuran", x: 160, y: 50, planet: "space", totalChests: 6 },
+    { id: "zelan_space", title: "Zelan", x: 35, y: 50, planet: "space", req: "machinekey", totalChests: 6 }
+];
+
+function checkLogic(loc) {
+    if (loc.id === "edge") {
+        if (ringHuntActive) {
+            const rings = ["Algo Ring", "Mota Ring", "Dezo Ring", "Palm Ring", "Rykr Ring"];
+            return rings.every(ring => state[ring] === true);
+        } else {
+            const activeCount = Object.values(objState).filter(obj => obj.active === true).length;
+            return activeCount === 8;
+        }
+    }
+    if (loc.req && state[loc.req] !== true) return false;
+    if (loc.either && !loc.either.some(r => state[r] === true)) return false;
+    if (loc.reqs && !loc.reqs.every(r => state[r] === true)) return false;
+    if (loc.planet === 'dezolis') {
+        const onFoot = (id) => id.includes('hanger') || id.includes('ryuon') || id.includes('raja');
+        if (!onFoot(loc.id)) {
+            if (state['Icedigger'] !== true) return false;
+        }
+    }
+    return true;
+}
+
+function render() {
+    const itemsCont = document.getElementById('grid-items');
+    const locsCont = document.getElementById('grid-locations');
+    if (!itemsCont || !locsCont) return;
+
+    itemsCont.innerHTML = '';
+    itemsData.forEach(item => {
+        const div = document.createElement('div');
+        let val = state[item.name];
+        if (item.name === 'ambereye') val = state['ambereye_count'] || 0;
+        else val = state[item.name] || (item.type === 'Toggle' ? false : 0);
+        const isActive = item.type === 'Toggle' ? val === true : val > 0;
+        div.className = `item ${isActive ? 'active' : ''}`;
+        
+        const img = document.createElement('img');
+        img.src = item.img;
+        div.appendChild(img);
+
+        // Find this inside function render():
+        const nameLabel = document.createElement('span');
+        nameLabel.className = 'item-name';
+        nameLabel.textContent = item.label || item.name; // <-- Change item.name to item.label || item.name
+        div.appendChild(nameLabel);
+
+        if (item.type === 'consumable') {
+            const c = document.createElement('span');
+            c.className = 'counter';
+            c.innerText = val;
+            div.appendChild(c);
+        }
+        div.onclick = () => {
+            if (item.type === 'Toggle') state[item.name] = !state[item.name];
+            else state[item.name] = Math.min(item.max_quantity || 99, (state[item.name] || 0) + 1);
+            save();
+        };
+        div.oncontextmenu = (e) => {
+            e.preventDefault();
+            if (item.type === 'consumable') state[item.name] = Math.max(0, (state[item.name] || 0) - 1);
+            save();
+        };
+        itemsCont.appendChild(div);
+    });
+
+    locsCont.innerHTML = '';
+    locsCont.style.gridTemplateColumns = '1fr 1fr';
+    locationsData.forEach(loc => {
+        const container = document.createElement('div');
+        const autoClearMapping = {
+            'silence': 'Silence_Cleared', 'aiedo': 'Aiedo_Cleared', 'strength': 'Strength_Cleared', 'hanger': 'Hanger_Cleared',
+            'kadary': "Kadary_Cleared", 'ziofort': "ZiosFort_Cleared", 'nurvus': "Nurvus_Cleared", 'mile': "Mile_Cleared",
+            'edge': "TheEdge_Cleared", 'piata': "Piata_Cleared", 'birth': "BirthValley_Cleared", 'bio': "BioPlant_Cleared",
+            'wreckage': "Wreckage_Cleared", 'vahal': "VahalFort_Cleared", 'molcum': "Molcum_Cleared", 'valley': "ValleyMaze_Cleared",
+            'tonoe': "Tonoe_Cleared", 'soldiers': "SoldiersIsland_Cleared", 'monsen': "Monsen_Cleared", 'plate': "PlateSystem_Cleared",
+            'ladea': "LadeaTower_Cleared", 'rappy': "RappyCave_Cleared", 'zelan': "Zelan_Cleared", 'myst': "MystVale_Cleared",
+            'climate': "ClimateControl_Cleared", 'reshel': "Reshel_Cleared", 'garuberk': "GaruberkTower_Cleared",
+            'esper': "EsperMansion_Cleared", 'gumbious': "GumbiousTemple_Cleared", 'weapon': "WeaponPlant_Cleared",
+            'courage': "TowerofCourage_Cleared", 'anger': "TowerofAnger_Cleared", 'kuran': "Kuran_Cleared",
+            'air_castle': "AirCastle_Cleared", 'passageway': "Passageway_Cleared", 'zelan_space': "Zelan_Cleared",
+            'air_castle_basement': "AirCastleBasement_Cleared", 'retrace-nalya': 'Nalya_Entered',
+            'retrace-uzo': 'Uzo_Entered', 'retrace-torinco': 'Torinco_Entered',
+            'retrace-termi': 'Termi_Entered', 'retrace-krup': 'Krup_Entered',
+            'retrace-ryuon': 'Ryuon_Entered', 'retrace-raja': 'Raja_Entered',
+            'retrace-zosa': 'Zosa_Entered', 'retrace-meese': 'Meese_Entered',
+            'retrace-jut': 'Jut_Entered'
+        };
+        const autoKey = autoClearMapping[loc.id];
+        const isAutoCleared = autoKey ? state[autoKey] === true : false;
+        const isRetrance = loc.isRetrance === true;
+        container.className = `loc-container loc-${loc.planet} ${isAutoCleared ? 'auto-cleared' : ''} ${isRetrance ? 'retrace-only' : ''}`;
+        const title = document.createElement('div');
+        title.className = 'loc-title';
+        title.innerHTML = loc.title + (isAutoCleared ? ' <span style="color: red;">(DONE)</span>' : '');
+        const input = document.createElement('input');
+        input.className = 'loc-input';
+        input.id = `loc-${loc.id}`;
+        input.value = locState[loc.id] || '';
+        input.placeholder = isRetrance ? 'Notes...' : (isAutoCleared ? 'Cleared' : 'Notes...');
+        input.oninput = () => saveLocations();
+        container.appendChild(title);
+        container.appendChild(input);
+        locsCont.appendChild(container);
+    });
+}
+
+function switchMap(target, btn) {
+    const container = document.getElementById('maps-container');
+    if (!container) return;
+    container.innerHTML = '';
+    target === 'all' ? container.classList.remove('single-view') : container.classList.add('single-view');
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    if(btn) btn.classList.add('active');
+    const planets = target === 'all' ? ['dezolis', 'motavia', 'rykros', 'space'] : [target];
+
+    planets.forEach(p => {
+        const dim = mapDimensions[p];
+        const box = document.createElement('div');
+        box.className = `map-box loc-${p}`; 
+        box.style.backgroundImage = `url('${mapData[p]}')`;
+        box.style.aspectRatio = `${dim.w} / ${dim.h}`;
+        container.appendChild(box);
+        
+        locationsData.filter(l => l.planet === p).forEach(l => {
+            const pin = document.createElement('div');
+            const autoClearMapping = { 
+                'silence': 'Silence_Cleared', 'aiedo': 'Aiedo_Cleared', 'strength': 'Strength_Cleared', 'hanger': 'Hanger_Cleared',
+                'kadary': "Kadary_Cleared", 'ziofort': "ZiosFort_Cleared", 'nurvus': "Nurvus_Cleared", 'mile': "Mile_Cleared",
+                'edge': "TheEdge_Cleared", 'piata': "Piata_Cleared", 'birth': "BirthValley_Cleared", 'bio': "BioPlant_Cleared",
+                'wreckage': "Wreckage_Cleared", 'vahal': "VahalFort_Cleared", 'molcum': "Molcum_Cleared", 'valley': "ValleyMaze_Cleared",
+                'tonoe': "Tonoe_Cleared", 'soldiers': "SoldiersIsland_Cleared", 'monsen': "Monsen_Cleared", 'plate': "PlateSystem_Cleared",
+                'ladea': "LadeaTower_Cleared", 'rappy': "RappyCave_Cleared", 'zelan': "Zelan_Cleared", 'myst': "MystVale_Cleared",
+                'climate': "ClimateControl_Cleared", 'reshel': "Reshel_Cleared", 'garuberk': "GaruberkTower_Cleared",
+                'esper': "EsperMansion_Cleared", 'gumbious': "GumbiousTemple_Cleared", 'weapon': "WeaponPlant_Cleared",
+                'courage': "TowerofCourage_Cleared", 'anger': "TowerofAnger_Cleared", 'kuran': "Kuran_Cleared",
+                'air_castle': "AirCastle_Cleared", 'passageway': "Passageway_Cleared", 'zelan_space': "Zelan_Cleared",
+                'air_castle_basement': "AirCastleBasement_Cleared", 'retrace-nalya': 'Nalya_Entered',
+                'retrace-uzo': 'Uzo_Entered', 'retrace-torinco': 'Torinco_Entered',
+                'retrace-termi': 'Termi_Entered', 'retrace-krup': 'Krup_Entered',
+                'retrace-ryuon': 'Ryuon_Entered', 'retrace-raja': 'Raja_Entered',
+                'retrace-zosa': 'Zosa_Entered', 'retrace-meese': 'Meese_Entered',
+                'retrace-jut': 'Jut_Entered'
+            };
+            const autoKey = autoClearMapping[l.id];
+            const isAutoCleared = autoKey ? (state[autoKey] === true) : false;
+            const isCleared = clearedLocs[l.id] || isAutoCleared;
+            const isAccessible = checkLogic(l);
+            const isRetrance = l.isRetrance === true;
+
+            let logicClass = "";
+            const hasPrism = state["AeroPrism"] === true;
+
+            if (isCleared) {
+                logicClass = 'cleared';
+            } else if (l.id === "air_castle") {
+                logicClass = hasPrism ? 'accessible' : 'orange';
+            } else {
+                logicClass = isAccessible ? 'accessible' : 'locked';
+            }
+
+            const pinSize = target === 'all' ? 'pin-sm' : 'pin-lg';
+            pin.className = `map-pin ${logicClass} ${isRetrance ? 'retrace-only' : ''} ${pinSize}`;
+
+            if (!l.isRetrance && l.totalChests > 0) {
+                const associatedChests = locationChestRegistry[l.id];
+                if (associatedChests) {
+                    let openedCount = 0;
+                    associatedChests.forEach(key => { if (state[key] === true) openedCount++; });
+                    let remaining = l.totalChests - openedCount;
+                    if (remaining <= 0) {
+                        pin.innerText = "✓";
+                        logicClass = 'cleared';
+                    } else {
+                        pin.innerText = remaining;
+                    }
+                } else {
+                    pin.innerText = l.totalChests;
+                }
+            }
+            pin.style.left = `${(l.x / dim.w) * 100}%`; 
+            pin.style.top = `${(l.y / dim.h) * 100}%`;
+
+            let tooltipText = "";
+            const userNote = locState[l.id] || "";
+            const isRetranceModeActive = document.body.classList.contains('show-retrace');
+
+            let reqParts = [];
+            if (l.req) reqParts.push(`Requirements: ${l.req}`);
+            if (l.reqs) reqParts.push(`Requirements: ${l.reqs.join(' + ')}`);
+            if (l.either) reqParts.push(`Requirements: Either: ${l.either.join(' or ')}`);
+            let requirementsString = reqParts.length > 0 ? reqParts.join(' | ') : 'No Requirements';
+
+            let chestInfo = l.totalChests ? `Chests: ${l.totalChests}` : "";
+
+            if (isRetranceModeActive) {
+                tooltipText = `ACTUALLY: ${userNote || "???"}`;
+                if (chestInfo) tooltipText += `\n${chestInfo}`;
+                if (reqParts.length > 0) tooltipText += `\n(${requirementsString})`;
+            } else {
+                tooltipText = requirementsString;
+                if (chestInfo) tooltipText = `${chestInfo}\n${tooltipText}`;
+                if (userNote.trim() !== "") tooltipText += `\nNote: ${userNote}`;
+            }
+
+            if (spoilerData && spoilerData.bosses) {
+                const bossKey = l.title.toLowerCase().replace("'", "");
+                const altKeys = [l.id.replace(/_/g, ' ')];
+                let bossName = spoilerData.bosses[bossKey];
+                if (!bossName) {
+                    for (const ak of altKeys) {
+                        bossName = spoilerData.bosses[ak];
+                        if (bossName) break;
+                    }
+                }
+                if (bossName) tooltipText += `\nBoss: ${bossName}`;
+            }
+
+            pin.title = `${l.title}\n${tooltipText}`;
+
+            pin.onclick = (e) => {
+                e.stopPropagation();
+                if (!isRetrance && !isAccessible && !isCleared) return;
+                clearedLocs[l.id] = !clearedLocs[l.id];
+                localStorage.setItem('ps4_cleared', JSON.stringify(clearedLocs));
+                switchMap(target, btn);
+            };
+            box.appendChild(pin);
+        });
+    });
+}
+
+async function startAutotracker() {
+    connectWebSocket();
+}
+
+function getBridgeHost() {
+    // When served from Flask (http://127.0.0.1:8080/) use the page's own host.
+    // From GitHub Pages, fall back to the local machine.
+    const h = location.hostname;
+    return (h === '127.0.0.1' || h === 'localhost') ? h : '127.0.0.1';
+}
+
+function sendCommand(cmd) {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ cmd: cmd }));
+        return true;
+    }
+    return false;
+}
+
+let ws = null;
+let wsRetry = 1000;
+let saveDebounce = null;
+
+function connectWebSocket() {
+    const led = document.getElementById('status-led');
+    const statusText = document.getElementById('status-text');
+
+    try {
+        ws = new WebSocket(`ws://${getBridgeHost()}:8765`);
+    } catch (err) {
+        scheduleReconnect();
+        return;
+    }
+
+    ws.onopen = () => {
+        wsRetry = 1000;
+        // WebSocket is open, but wait for payload to confirm emulator liveness
+    };
+
+    ws.onmessage = (event) => {
+        let payload;
+        try { payload = JSON.parse(event.data); } catch (err) { return; }
+
+        // Update status LED based on full chain connection state
+        if (payload.Emulator_Connected === true) {
+            led.classList.add('connected');
+            led.classList.remove('paused');
+            statusText.innerText = 'Connected';
+        } else {
+            led.classList.remove('connected');
+            led.classList.add('paused');
+            statusText.innerText = 'Disconnected';
+        }
+
+        applyGameData(payload);
+    };
+
+    ws.onclose = () => {
+        led.classList.remove('connected');
+        led.classList.remove('paused');
+        statusText.innerText = 'Disconnected';
+        scheduleReconnect();
+    };
+
+    ws.onerror = () => { try { ws.close(); } catch (err) {} };
+}
+
+function scheduleReconnect() {
+    setTimeout(connectWebSocket, wsRetry);
+    wsRetry = Math.min(wsRetry * 2, 10000);
+}
+
+function applyGameData(newData) {
+    if (newData['Remote_Toggle'] === true) toggleTimer();
+    if (newData['Remote_Reset'] === true) resetTimer();
+
+    let changed = false;
+    for (const key in newData) {
+        if (key === 'Remote_Toggle' || key === 'Remote_Reset') continue;
+        if (localStorage.getItem('persistent_' + key) === 'true') newData[key] = true;
+        if (newData[key] === true) localStorage.setItem('persistent_' + key, 'true');
+        if (state[key] !== newData[key]) {
+            state[key] = newData[key];
+            changed = true;
+        }
+    }
+
+    if (changed) debouncedSave();
+}
+
+function debouncedSave() {
+    clearTimeout(saveDebounce);
+    saveDebounce = setTimeout(save, 120);
+}
+
+function save() { 
+    localStorage.setItem('ps4_state', JSON.stringify(state)); 
+
+    syncLinkedObjectives();
+
+    if (ringHuntActive) {
+        const rings = ["Algo Ring", "Mota Ring", "Dezo Ring", "Palm Ring", "Rykr Ring"];
+        rings.forEach((ring, index) => {
+            if (objState[`obj-${index + 1}`]) objState[`obj-${index + 1}`].active = !!state[ring];
+        });
+        localStorage.setItem('ps4_objectives', JSON.stringify(objState));
+        initObjectives();
+    }
+    render(); 
+    const activeTab = document.querySelector('.tab-btn.active');
+    if (activeTab) {
+        const txt = activeTab.innerText.toLowerCase();
+        const target = txt.includes('all') ? 'all' : (txt.includes('space') ? 'space' : txt);
+        switchMap(target, activeTab); 
+    }
+}
+
+function setRingHuntMode() {
+    ringHuntActive = !ringHuntActive;
+    const btn = document.querySelector('.mode-btn');
+    if (btn) {
+        btn.classList.toggle('active-mode', ringHuntActive);
+        btn.style.backgroundColor = "";
+        btn.style.color = "";
+    }
+    initObjectives();
+    render();
+    const rings = ["Algo Ring", "Mota Ring", "Dezo Ring", "Palm Ring", "Rykr Ring"];
+    rings.forEach((ring, i) => {
+        const idx = i + 1;
+        objState[`obj-${idx}`] = ringHuntActive ? { text: ring, active: !!state[ring] } : { text: '', active: false };
+    });
+    localStorage.setItem('ps4_objectives', JSON.stringify(objState));
+    initObjectives();
+    render();
+}
+
+let startTime, elapsedTime = 0, timerInterval, isRunning = false;
+function toggleTimer() {
+    if (!isRunning) {
+        startTime = Date.now() - elapsedTime;
+        timerInterval = setInterval(updateTimer, 10);
+        document.getElementById('timer-toggle').innerText = 'STOP';
+        isRunning = true;
+    } else {
+        clearInterval(timerInterval);
+        document.getElementById('timer-toggle').innerText = 'START';
+        isRunning = false;
+    }
+}
+function resetTimer() { clearInterval(timerInterval); elapsedTime = 0; isRunning = false; document.getElementById('timer-display').innerText = '00:00:00'; document.getElementById('timer-toggle').innerText = 'START'; }
+function updateTimer() {
+    elapsedTime = Date.now() - startTime;
+    let h = String(Math.floor(elapsedTime / 3600000)).padStart(2, '0');
+    let m = String(Math.floor((elapsedTime % 3600000) / 60000)).padStart(2, '0');
+    let s = String(Math.floor((elapsedTime % 60000) / 1000)).padStart(2, '0');
+    document.getElementById('timer-display').innerText = `${h}:${m}:${s}`;
+}
+function handleGlobalKeys(e) {
+    if (["F23", "F24"].includes(e.code)) {
+        e.preventDefault();
+    }
+
+    if (e.code === "F24" && e.target.tagName !== 'INPUT') {
+        toggleTimer();
+    }
+
+    if (e.code === "F23" && e.target.tagName !== 'INPUT') {
+        resetTimer();
+    }
+
+    if (e.code === "Space" && e.target.tagName !== 'INPUT') {
+        e.preventDefault();
+        toggleTimer();
+    }
+}
+
+function initObjectives() {
+    const container = document.getElementById('objectives-container');
+    if (!container) return;
+
+    if (ringHuntActive) container.classList.add('ring-hunt-layout');
+    else container.classList.remove('ring-hunt-layout');
+
+    container.innerHTML = '';
+
+    for (let i = 1; i <= 8; i++) {
+        const key = `obj-${i}`;
+        if (!objState[key]) objState[key] = { text: '', active: false };
+        const data = objState[key];
+
+        const isWonderMasked = wonderModeActive && !data.active;
+
+        const div = document.createElement('div');
+        const isLinked = !!(data.clearedKey);
+        
+        div.className = `obj-container ${data.active ? 'done' : ''} ${isLinked ? 'linked' : ''} ${isWonderMasked ? 'wonder-masked' : ''}`;
+        div.id = `cont-${i}`;
+
+        if (isLinked && data.locId) {
+            div.title = `Auto-tracks: ${data.locId} (${data.clearedKey})`;
+        }
+
+        const input = document.createElement('input');
+        input.className = 'obj-input';
+        input.id = `obj-${i}`;
+        input.value = data.text;
+        input.placeholder = `Objective ${i}...`;
+
+        input.readOnly = isWonderMasked || (ringHuntActive && i <= 5);
+        input.style.cursor = input.readOnly ? 'default' : 'text';
+
+        const handleRightClick = (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (ringHuntActive && i <= 5) return;
+            if (data.clearedKey && state[data.clearedKey] === true && !data.active) return;
+            objState[key].active = !objState[key].active;
+            if (objState[key].active) div.classList.add('done');
+            else div.classList.remove('done');
+            saveObjectives();
+            save();
+        };
+
+        div.addEventListener('contextmenu', handleRightClick);
+        input.addEventListener('contextmenu', handleRightClick);
+        
+        input.oninput = () => {
+            objState[key].text = input.value;
+            saveObjectives();
+        };
+
+        div.appendChild(input);
+        container.appendChild(div);
+    }
+}
+
+function toggleObj(idx) {
+    if (ringHuntActive && idx <= 5) return;
+    const key = `obj-${idx}`;
+    const cont = document.getElementById(`cont-${idx}`);
+    if (!objState[key]) objState[key] = { text: '', active: false };
+    objState[key].active = !objState[key].active;
+    if (cont) {
+        if (objState[key].active) cont.classList.add('done');
+        else cont.classList.remove('done');
+    }
+    saveObjectives();
+    save();
+}
+
+function saveObjectives() {
+    for (let i = 1; i <= 8; i++) {
+        const input = document.getElementById(`obj-${i}`);
+        const cont = document.getElementById(`cont-${i}`);
+        if (input && cont) {
+            const existing = objState[`obj-${i}`] || {};
+            objState[`obj-${i}`] = { 
+                text: input.value, 
+                active: cont.classList.contains('done'),
+                locId: existing.locId || null,
+                clearedKey: existing.clearedKey || null,
+                linked: existing.linked || false,
+            };
+        }
+    }
+    localStorage.setItem('ps4_objectives', JSON.stringify(objState));
+}
+
+function saveLocations() {
+    locationsData.forEach(loc => { 
+        const el = document.getElementById(`loc-${loc.id}`); 
+        if (el) locState[loc.id] = el.value; 
+    });
+    localStorage.setItem('ps4_locations', JSON.stringify(locState));
+    const activeTab = document.querySelector('.tab-btn.active');
+    if (activeTab) {
+        const txt = activeTab.innerText.toLowerCase();
+        const target = txt.includes('all') ? 'all' : (txt.includes('space') ? 'space' : txt);
+        switchMap(target, activeTab); 
+    }
+}
+
+async function resetTracker() {
+    if (!confirm("Reset tracker and unload the current seed?")) {
+        return;
+    }
+
+    // Reset the bridge over the WebSocket first (no CORS involved);
+    // fall back to fetch if the socket isn't up.
+    if (!sendCommand('reset')) {
+        try {
+            await fetch(`http://${getBridgeHost()}:8080/reset`, { method: 'POST' });
+        } catch (err) {
+            console.error("Could not reach Python sniffer for reset:", err);
+        }
+    }
+
+    ringHuntActive = false;
+
+    state = {};
+    locState = {};
+    clearedLocs = {};
+    objState = {};
+
+    spoilerData = null;
+
+    localStorage.removeItem('ps4_state');
+    localStorage.removeItem('ps4_locations');
+    localStorage.removeItem('ps4_cleared');
+    localStorage.removeItem('ps4_objectives');
+    localStorage.removeItem('ps4_spoiler');
+
+    Object.keys(localStorage).forEach(k => {
+        if (k.startsWith('persistent_')) {
+            localStorage.removeItem(k);
+        }
+    });
+
+    const ringBtn = document.querySelector('.mode-btn');
+    if (ringBtn) {
+        ringBtn.classList.remove('active-mode');
+    }
+
+    const objCont = document.getElementById('objectives-container');
+
+    if (objCont) {
+        objCont.classList.remove('ring-hunt-layout');
+    }
+
+    const seedBtn = document.getElementById('seed-select-btn');
+
+    if (seedBtn) {
+        seedBtn.classList.remove('seed-loaded');
+    }
+
+    document.querySelectorAll('.loc-input').forEach(i => i.value = '');
+
+    updateSeedDisplay();
+    initObjectives();
+    render();
+    resetTimer();
+
+    switchMap('all', document.getElementById('btn-all'));
+}
+
+window.onload = () => {
+    const savedBg = localStorage.getItem('ps4_custom_bg');
+    if (savedBg) {
+        document.documentElement.style.setProperty('--bg-url', `url('${savedBg}')`);
+        document.body.style.backgroundImage = `linear-gradient(rgba(0,0,0,0.2), rgba(0,0,0,0.6)), url('${savedBg}')`;
+    }
+
+    if (spoilerData) {
+        updateSeedDisplay();
+        const hasLinkedObjs = Object.values(objState).some(o => o && o.clearedKey);
+        if (!hasLinkedObjs && spoilerData.objectives && spoilerData.objectives.length > 0) {
+            populateObjectivesFromSpoiler();
+        }
+    }
+
+    initResizeHandles();
+    initObjectives(); 
+    render(); 
+    switchMap('all', document.getElementById('btn-all')); 
+    startAutotracker(); 
+};
+    </script>
+</body>
+</html>

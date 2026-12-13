@@ -1,0 +1,49 @@
+# PSIV Auto-Tracker: RetroArch version
+
+The same tracker, for **RetroArch** instead of BizHawk. No Lua script is needed: the relay asks RetroArch for the
+game's memory itself, over RetroArch's network commands, and reads the same addresses as `tracker.lua`.
+
+```
+RetroArch (UDP 55355) -> relay_retroarch.py -> your browser (http://127.0.0.1:8080/)
+```
+
+## 1. Set up RetroArch
+
+- Use the **Genesis Plus GX** core.
+- Turn on **Settings › Network › Network Commands** (port 55355).
+  Or, with RetroArch closed, add these lines to `retroarch.cfg`:
+  ```
+  network_cmd_enable = "true"
+  network_cmd_port = "55355"
+  ```
+  `retroarch.cfg` is in `~/.config/retroarch/` (Linux), `~/.var/app/org.libretro.RetroArch/config/retroarch/`
+  (Flatpak), or RetroArch's own folder (Windows).
+
+## 2. Start the relay
+
+You need Python 3.
+
+- **Linux:** run `./start_linux.sh`. The first run installs what it needs.
+- **Windows:** double-click `start_windows.bat`.
+
+Then open **http://127.0.0.1:8080/**. The relay can start before or after RetroArch. If RetroArch closes or goes back
+to its menu, the relay waits and reconnects on its own.
+
+## 3. First-time check
+
+Start RetroArch, load the game and get past the title screen. Then run:
+
+- Linux: `./start_linux.sh --check`
+- Windows: `python relay_retroarch.py --check`
+
+It prints the items it sees in your inventory and the map pointer. If the items look wrong, the byte order guess is
+off: open `relay_retroarch.py`, set `SWAP_BYTES = True` (or `False`) near the top, and run the check again.
+
+## Settings (top of `relay_retroarch.py`)
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `RETROARCH_PORT` | 55355 | must match `network_cmd_port` |
+| `POLL_INTERVAL` | 0.1 | seconds between reads |
+| `READ_CHUNK` | 512 | bytes per request |
+| `SWAP_BYTES` | None | None detects it; True/False forces it |

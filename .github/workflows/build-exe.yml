@@ -49,12 +49,15 @@ jobs:
           name: PSIV-Auto-Tracker-Windows
           path: dist
 
-      - name: Pack the Linux relay
+      - name: Pack the Linux and RetroArch downloads
         run: |
           mkdir -p PSIV-Auto-Tracker-Linux
           cp relay_sniffer.py requirements.txt start_linux.sh tracker.lua PSIV-Auto-Tracker-Linux/
           zip -r dist/PSIV-Auto-Tracker-Linux.zip PSIV-Auto-Tracker-Linux
           cp tracker.lua dist/
+          mkdir -p PSIV-Auto-Tracker-RetroArch
+          cp -r retroarch/* images maps PSIV-Auto-Tracker-RetroArch/
+          zip -r dist/PSIV-Auto-Tracker-RetroArch.zip PSIV-Auto-Tracker-RetroArch
 
       - name: Publish the release
         uses: softprops/action-gh-release@v2
@@ -65,3 +68,4 @@ jobs:
             dist/PSIV-Auto-Tracker.exe
             dist/PSIV-Auto-Tracker-Linux.zip
             dist/tracker.lua
+            dist/PSIV-Auto-Tracker-RetroArch.zip
