@@ -898,6 +898,7 @@ def remote_toggle():
     global remote_toggle_latch
     remote_toggle_latch = True
     print("\n[ HOTKEY ] Timer start/stop")
+    broadcast_state()      # tell the dashboard now, not with the next game update
     return jsonify({"status": "success"}), 200
 
 
@@ -909,6 +910,7 @@ def remote_reset():
     global remote_reset_latch
     remote_reset_latch = True
     print("\n[ HOTKEY ] Timer reset")
+    broadcast_state()      # tell the dashboard now, not with the next game update
     return jsonify({"status": "success"}), 200
 
 
