@@ -1737,5 +1737,67 @@ window.onload = () => {
     startAutotracker(); 
 };
     </script>
+
+<!-- Update bar: the tracker app checks GitHub for a newer release and offers to update itself -->
+<div id="update-bar" style="display:none;position:fixed;top:0;left:0;right:0;z-index:9999;background:#06222a;
+     border-bottom:1px solid #00e5ff;color:#e8fbff;font:14px/1.4 sans-serif;padding:8px 14px;text-align:center">
+  <span id="update-text"></span>
+  <a id="update-notes" href="#" target="_blank" style="color:#00e5ff;margin-left:10px">what's new</a>
+  <button id="update-now" style="margin-left:14px;background:#00e5ff;color:#001018;border:0;border-radius:4px;
+          padding:4px 12px;font-weight:bold;cursor:pointer">Update now</button>
+  <button id="update-later" style="margin-left:6px;background:none;color:#9fdbe6;border:1px solid #3a6a74;
+          border-radius:4px;padding:4px 10px;cursor:pointer">Later</button>
+</div>
+<script>
+(function () {
+    const bar = document.getElementById('update-bar'), text = document.getElementById('update-text');
+    const notes = document.getElementById('update-notes'), now = document.getElementById('update-now');
+    const later = document.getElementById('update-later');
+    const base = () => `http://${typeof getBridgeHost === 'function' ? getBridgeHost() : '127.0.0.1'}:8080`;
+    let dismissed = false, polling = null;
+
+    function show(msg, buttons) {
+        text.textContent = msg;
+        notes.style.display = now.style.display = buttons ? '' : 'none';
+        later.style.display = '';
+        bar.style.display = '';
+    }
+    async function status() {
+        try { return await (await fetch(base() + '/update', { cache: 'no-store' })).json(); }
+        catch (err) { return null; }
+    }
+    async function check() {
+        const s = await status();
+        if (!s) return;
+        if (s.status === 'error') { show(`Update failed: ${s.error}`, false); return; }
+        if (s.updated_from && !sessionStorage.getItem('psiv_updated_' + s.current)) {
+            sessionStorage.setItem('psiv_updated_' + s.current, '1');
+            show(`Updated to ${s.current}. If you use BizHawk, reload tracker.lua in its Lua Console.`, false);
+            return;
+        }
+        if (s.available && !dismissed) {
+            notes.href = s.notes_url || '#';
+            show(`Update available: ${s.latest} (you have ${s.current})`, true);
+        }
+    }
+    now.onclick = async () => {
+        now.disabled = true;
+        text.dataset.from = (await status() || {}).current || '';
+        show('Downloading the update…', false);
+        try { await fetch(base() + '/update/apply', { method: 'POST' }); } catch (err) {}
+        polling = setInterval(async () => {
+            const s = await status();
+            if (!s) { show('Restarting with the new version…', false); return; }      // the app is restarting
+            if (s.status === 'installing') show('Installing the update…', false);
+            if (s.status === 'restarting') show('Restarting with the new version…', false);
+            if (s.status === 'error') { clearInterval(polling); now.disabled = false; show(`Update failed: ${s.error}`, true); }
+            if (s.current !== text.dataset.from && s.updated_from) { clearInterval(polling); location.reload(); }
+        }, 1000);
+    };
+    later.onclick = () => { dismissed = true; bar.style.display = 'none'; };
+    setTimeout(check, 3000);                 // give the app a moment to ask GitHub
+    setInterval(check, 30 * 60 * 1000);      // and look again every half hour
+})();
+</script>
 </body>
 </html>

@@ -13,3 +13,6 @@ data.txt
 build/
 dist/
 *.spec
+
+# stamped by the release build
+VERSION

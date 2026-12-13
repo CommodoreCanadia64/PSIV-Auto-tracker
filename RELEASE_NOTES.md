@@ -12,7 +12,11 @@ Auto-tracker for the Phantasy Star IV "Profound Distortion" randomizer, for BizH
 - **Live dashboard everywhere.** The app window, http://127.0.0.1:8080/ and the website all update instantly over
   the WebSocket. Your checkmarks and notes are kept between runs.
 
-**Updating:** use the new `tracker.lua` with the new app; the old ones don't work with the new.
+- **Updates itself.** When a new version is out, the tracker shows a bar with **Update now**: it downloads the new
+  version, checks it, installs it and restarts. Your checkmarks, notes and settings are kept.
+
+**Updating from v1.2.0 or older:** download this version by hand one last time, and use its `tracker.lua`. From
+now on the app offers updates by itself.
 
 ## Downloads
 

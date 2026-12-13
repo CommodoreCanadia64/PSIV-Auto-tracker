@@ -914,6 +914,169 @@ def remote_reset():
     return jsonify({"status": "success"}), 200
 
 
+# -------------------------------------------------------------------- updates
+# On start the app asks GitHub for the newest release. If there is one, the dashboard shows a bar with an
+# "Update now" button: the app downloads the zip for this system, checks it against the release's SHA256SUMS.txt,
+# swaps in the new files and restarts. Someone on a beta is offered newer betas too; others only real releases.
+import hashlib, io, re, shutil, subprocess, urllib.request, zipfile
+
+REPO = "CommodoreCanadia64/PSIV-Auto-tracker"
+UPDATE_API = os.environ.get("PSIV_UPDATE_API", f"https://api.github.com/repos/{REPO}")   # overridable for tests
+
+
+def _read_version():
+    try:
+        with open(os.path.join(BASE_DIR, "VERSION")) as f:
+            return f.read().strip() or "dev"
+    except OSError:
+        return "dev"
+
+
+APP_VERSION = _read_version()
+ZIP_NAME = "PSIV-Auto-Tracker-Windows.zip" if os.name == "nt" else "PSIV-Auto-Tracker-Linux.zip"
+update_state = {"current": APP_VERSION, "available": False, "latest": None, "notes_url": None,
+                "status": "idle", "error": None, "updated_from": None}
+_update_release = None
+
+
+def version_key(tag):
+    """v1.3.0 > v1.3.0-beta7 > v1.3.0-beta6 > v1.2.0; None for anything else (dev builds never update)."""
+    m = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)(?:-([a-z]+)\.?(\d*))?", (tag or "").strip())
+    if not m:
+        return None
+    nums = tuple(int(x) for x in m.group(1, 2, 3))
+    pre = (1, "", 0) if m.group(4) is None else (0, m.group(4), int(m.group(5) or 0))
+    return nums + pre
+
+
+def _get(url, timeout=20):
+    req = urllib.request.Request(url, headers={"User-Agent": "PSIV-Auto-Tracker", "Accept": "application/vnd.github+json"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read()
+
+
+def check_for_update():
+    global _update_release
+    mine = version_key(APP_VERSION)
+    if mine is None:
+        print(f"[ UPDATE ] Version {APP_VERSION}: not checking for updates")
+        return
+    try:
+        releases = json.loads(_get(f"{UPDATE_API}/releases?per_page=30"))
+    except Exception as exc:
+        print(f"[ UPDATE ] Couldn't check for updates ({exc})")
+        return
+    on_beta = mine[3] == 0
+    best, best_key = None, mine
+    for rel in releases:
+        if rel.get("draft") or (rel.get("prerelease") and not on_beta):
+            continue
+        key = version_key(rel.get("tag_name"))
+        names = {a.get("name") for a in rel.get("assets", [])}
+        if key and key > best_key and ZIP_NAME in names and "SHA256SUMS.txt" in names:
+            best, best_key = rel, key
+    if best:
+        _update_release = best
+        update_state.update(available=True, latest=best["tag_name"], notes_url=best.get("html_url"))
+        print(f"[ UPDATE ] {best['tag_name']} is available (this is {APP_VERSION})")
+    else:
+        print(f"[ UPDATE ] {APP_VERSION} is up to date")
+
+
+def _restart(after_update_from):
+    """Start the new version with the same options, then quit so it can take over the ports."""
+    keep = [a for a in sys.argv[1:] if a != "--after-update" and a != after_update_from]
+    args = keep + ["--after-update", after_update_from]
+    if getattr(sys, "frozen", False):
+        cmd = [os.path.join(APP_DIR, os.path.basename(sys.executable))] + args
+    else:
+        cmd = [sys.executable, os.path.join(APP_DIR, "relay.py")] + args
+    subprocess.Popen(cmd, cwd=APP_DIR, close_fds=True)
+    os._exit(0)
+
+
+def apply_update():
+    rel = _update_release
+    if not rel or update_state["status"] in ("downloading", "installing"):
+        return
+    try:
+        update_state.update(status="downloading", error=None)
+        assets = {a["name"]: a["browser_download_url"] for a in rel["assets"]}
+        data = _get(assets[ZIP_NAME], timeout=300)
+        sums = _get(assets["SHA256SUMS.txt"]).decode()
+        want = next((ln.split()[0] for ln in sums.splitlines() if ln.strip().endswith(ZIP_NAME)), None)
+        if not want or hashlib.sha256(data).hexdigest() != want.lower():
+            raise IOError("the download didn't match the release's checksum; nothing was changed")
+        update_state["status"] = "installing"
+        z = zipfile.ZipFile(io.BytesIO(data))
+        root = z.namelist()[0].split("/")[0] + "/"
+        if getattr(sys, "frozen", False):
+            # Windows .exe: a running program can't be overwritten, but it can be renamed out of the way
+            exe = sys.executable
+            new, old = exe + ".new", exe + ".old"
+            with open(new, "wb") as f:
+                f.write(z.read(root + "PSIV-Auto-Tracker.exe"))
+            if os.path.exists(old):
+                os.remove(old)
+            os.replace(exe, old)
+            os.replace(new, exe)
+            for name in ("tracker.lua", "README.md", "RETROARCH.md"):
+                if root + name in z.namelist():
+                    with open(os.path.join(APP_DIR, name), "wb") as f:
+                        f.write(z.read(root + name))
+        else:
+            # Linux: unpack over this folder (the .venv stays), keeping file permissions
+            old_req = open(os.path.join(APP_DIR, "requirements.txt"), "rb").read() \
+                if os.path.exists(os.path.join(APP_DIR, "requirements.txt")) else b""
+            for info in z.infolist():
+                rel_path = info.filename[len(root):]
+                if not rel_path or info.filename.endswith("/"):
+                    continue
+                dest = os.path.join(APP_DIR, rel_path)
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                with z.open(info) as src, open(dest + ".part", "wb") as out:
+                    shutil.copyfileobj(src, out)
+                mode = (info.external_attr >> 16) & 0o777
+                if mode:
+                    os.chmod(dest + ".part", mode)
+                os.replace(dest + ".part", dest)
+            new_req = open(os.path.join(APP_DIR, "requirements.txt"), "rb").read()
+            pip = os.path.join(APP_DIR, ".venv", "bin", "pip")
+            if new_req != old_req and os.path.exists(pip):
+                subprocess.run([pip, "install", "-q", "-r", os.path.join(APP_DIR, "requirements.txt")], check=False)
+        update_state["status"] = "restarting"
+        print(f"[ UPDATE ] Installed {rel['tag_name']}, restarting")
+        time.sleep(1.0)            # let the dashboard see "restarting"
+        _restart(APP_VERSION)
+    except Exception as exc:
+        update_state.update(status="error", error=str(exc))
+        print(f"[ UPDATE ] Update failed: {exc}")
+
+
+def cleanup_after_update():
+    old = (sys.executable + ".old") if getattr(sys, "frozen", False) else None
+    if old and os.path.exists(old):
+        for _ in range(20):            # the old .exe may still be closing
+            try:
+                os.remove(old)
+                break
+            except OSError:
+                time.sleep(0.5)
+
+
+@app.route("/update")
+def update_info():
+    return jsonify(update_state)
+
+
+@app.route("/update/apply", methods=["POST"])
+def update_apply():
+    if not update_state["available"]:
+        return jsonify({"status": "nothing to update"}), 400
+    threading.Thread(target=apply_update, daemon=True).start()
+    return jsonify({"status": "started"})
+
+
 # -------------------------------------------------------------------- app window
 DASHBOARD_URL = f"http://{HTTP_HOST}:{HTTP_PORT}/"
 WINDOW_FILE = os.path.join(DATA_DIR, "window.json")
@@ -1041,6 +1204,11 @@ def self_test():
     except Exception as exc:
         print(f"[ SELFTEST ] {exc}")
         ok = False
+    order = ["v1.2.0", "v1.3.0-beta6", "v1.3.0-beta7", "v1.3.0-beta10", "v1.3.0", "v1.3.1", "v1.10.0"]
+    keys = [version_key(v) for v in order]
+    versions_ok = all(a < b for a, b in zip(keys, keys[1:])) and version_key("dev") is None
+    print(f"[ SELFTEST ] Version order: {'ok' if versions_ok else 'FAILED'} (this build: {APP_VERSION})")
+    ok = ok and versions_ok
     print(f"[ SELFTEST ] {'PASS' if ok else 'FAIL'}")
     return ok
 
@@ -1051,22 +1219,35 @@ if __name__ == "__main__":
     parser.add_argument("--check", action="store_true", help="read RetroArch's RAM once, print it, and exit")
     parser.add_argument("--no-window", action="store_true", help="no app window: use the dashboard in a browser")
     parser.add_argument("--selftest", action="store_true", help="test the relay with a fake game, then exit")
+    parser.add_argument("--after-update", metavar="OLD_VERSION", help=argparse.SUPPRESS)
+    parser.add_argument("--version", action="store_true", help="print the version and exit")
     args = parser.parse_args()
+    if args.version:
+        print(APP_VERSION)
+        sys.exit(0)
+    if args.after_update:
+        update_state["updated_from"] = args.after_update
+        threading.Thread(target=cleanup_after_update, daemon=True).start()
     if args.check:
         run_check()
         sys.exit(0)
 
-    # Stop early with a clear message if another program holds our ports
-    busy = []
-    for host, port in ((WS_HOST, WS_PORT), (WS_HOST, LUA_PORT), (HTTP_HOST, HTTP_PORT)):
-        probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        try:
-            probe.bind((host, port))
-        except OSError:
-            busy.append(port)
-        finally:
-            probe.close()
+    # Stop early with a clear message if another program holds our ports (just after an update, give the old copy
+    # a few seconds to let go of them)
+    for _attempt in range(30 if args.after_update else 1):
+        busy = []
+        for host, port in ((WS_HOST, WS_PORT), (WS_HOST, LUA_PORT), (HTTP_HOST, HTTP_PORT)):
+            probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                probe.bind((host, port))
+            except OSError:
+                busy.append(port)
+            finally:
+                probe.close()
+        if not busy:
+            break
+        time.sleep(0.5)
     if busy:
         ports = " and ".join(str(p) for p in busy)
         msg = (f"Port {ports} is already in use by another program.\n\n"
@@ -1078,6 +1259,9 @@ if __name__ == "__main__":
         sys.exit(1)
 
     put_lua_next_to_app()
+    print(f"[ MAIN ] PSIV Auto-Tracker {APP_VERSION}")
+    if not args.selftest:
+        threading.Thread(target=check_for_update, daemon=True).start()
     threading.Thread(target=retroarch_ram_watcher, daemon=True).start()
     threading.Thread(target=sample_file_watcher, daemon=True).start()
     threading.Thread(target=watchdog, daemon=True).start()

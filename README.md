@@ -40,6 +40,9 @@ the [website](https://commodorecanadia64.github.io/PSIV-Auto-tracker/) connects 
 
 **Connected?** A green LED at the top left of the dashboard means the app is reading your game.
 
+**Updates:** when a new version is out, the app shows a bar at the top with **Update now**. It downloads and checks
+the new version, installs it and restarts; your checkmarks, notes and settings stay.
+
 ## How to use it
 
 - **Automatic updates:** items, rings and dungeon flags light up on their own as the game's memory changes.
