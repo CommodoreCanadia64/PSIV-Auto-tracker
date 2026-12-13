@@ -1077,6 +1077,155 @@ def update_apply():
     return jsonify({"status": "started"})
 
 
+# -------------------------------------------------------------------- seeds
+# "Roll" opens the randomizer (an .exe, or on Linux a Steam desktop shortcut, Proton and all). The tracker watches the
+# chosen seed folder and hands each new spoiler log to the dashboard, which loads it like Seed Select does.
+import shlex
+
+SETTINGS_FILE = os.path.join(DATA_DIR, "settings.json")
+app_window = None          # the pywebview window, for its file dialogs
+
+
+def load_settings():
+    try:
+        with open(SETTINGS_FILE) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save_settings(**changes):
+    s = load_settings()
+    s.update(changes)
+    with open(SETTINGS_FILE, "w") as f:
+        json.dump(s, f, indent=1)
+    return s
+
+
+def pick(kind):
+    """A file or folder dialog in the app window; None without a window or if cancelled."""
+    if app_window is None:
+        return None
+    import webview
+    dialog = webview.FOLDER_DIALOG if kind == "folder" else webview.OPEN_DIALOG
+    try:
+        got = app_window.create_file_dialog(dialog)
+    except Exception as exc:
+        print(f"[ SEEDS ] Dialog failed: {exc}")
+        return None
+    return got[0] if got else None
+
+
+def launch_command(path):
+    """How to open what was picked: an .exe (Windows directly, Linux through Wine), a .desktop shortcut (Steam's,
+    run the way Steam would), or anything runnable."""
+    if path.endswith(".desktop"):
+        exec_line = ""
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if line.startswith("Exec="):
+                    exec_line = line[5:].strip()
+                    break
+        return [a for a in shlex.split(exec_line) if not (len(a) == 2 and a.startswith("%"))]
+    if path.lower().endswith(".exe") and os.name != "nt":
+        return ["wine", path]
+    return [path]
+
+
+def roll_seed():
+    s = load_settings()
+    path = s.get("randomizer")
+    if not path or not os.path.exists(path):
+        path = pick("file")
+        if not path:
+            return {"ok": False, "error": "Pick the randomizer (.exe, or a Steam desktop shortcut on Linux) in the app window."}
+        s = save_settings(randomizer=path)
+    try:
+        cmd = launch_command(path)
+        subprocess.Popen(cmd, cwd=os.path.dirname(path) or None, close_fds=True)
+        print(f"[ SEEDS ] Opened the randomizer: {' '.join(cmd)}")
+    except Exception as exc:
+        return {"ok": False, "error": f"Couldn't open the randomizer: {exc}"}
+    if not s.get("seed_folder"):
+        return {"ok": True, "note": "Tip: set the seed folder so the tracker loads each new spoiler log by itself."}
+    return {"ok": True}
+
+
+def looks_like_spoiler(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return "Seed #:" in f.read(4096)
+    except OSError:
+        return False
+
+
+def broadcast_raw(obj):
+    if ws_loop is not None:
+        asyncio.run_coroutine_threadsafe(_broadcast(json.dumps(obj)), ws_loop)
+
+
+latest_spoiler = {"name": None, "text": None, "mtime": 0.0}
+
+
+def seed_folder_watcher():
+    """Load each new spoiler log that appears in the seed folder (only ones written after the tracker started)."""
+    seen = {}
+    started = time.time()
+    while True:
+        folder = load_settings().get("seed_folder")
+        if folder and os.path.isdir(folder):
+            try:
+                for entry in os.scandir(folder):
+                    if not entry.is_file() or not entry.name.lower().endswith(".txt"):
+                        continue
+                    mtime = entry.stat().st_mtime
+                    if seen.get(entry.path) == mtime:
+                        continue
+                    seen[entry.path] = mtime
+                    if mtime < started or mtime <= latest_spoiler["mtime"]:
+                        continue
+                    time.sleep(0.5)                       # let the randomizer finish writing it
+                    if not looks_like_spoiler(entry.path):
+                        continue
+                    with open(entry.path, encoding="utf-8", errors="replace") as f:
+                        text = f.read()
+                    latest_spoiler.update(name=entry.name, text=text, mtime=mtime)
+                    print(f"[ SEEDS ] New spoiler log: {entry.name}")
+                    broadcast_raw({"_spoiler": {"name": entry.name, "text": text}})
+            except OSError:
+                pass
+        time.sleep(1.0)
+
+
+@app.route("/seeds")
+def seeds_info():
+    s = load_settings()
+    return jsonify({"randomizer": s.get("randomizer"), "seed_folder": s.get("seed_folder"),
+                    "can_pick": app_window is not None})
+
+
+@app.route("/seeds/roll", methods=["POST"])
+def seeds_roll():
+    return jsonify(roll_seed())
+
+
+@app.route("/seeds/pick-randomizer", methods=["POST"])
+def seeds_pick_randomizer():
+    path = pick("file")
+    if path:
+        save_settings(randomizer=path)
+    return jsonify({"randomizer": load_settings().get("randomizer")})
+
+
+@app.route("/seeds/pick-folder", methods=["POST"])
+def seeds_pick_folder():
+    from flask import request
+    path = pick("folder") or (request.get_json(silent=True) or {}).get("path")
+    if path and os.path.isdir(path):
+        save_settings(seed_folder=path)
+    return jsonify({"seed_folder": load_settings().get("seed_folder")})
+
+
 # -------------------------------------------------------------------- app window
 DASHBOARD_URL = f"http://{HTTP_HOST}:{HTTP_PORT}/"
 WINDOW_FILE = os.path.join(DATA_DIR, "window.json")
@@ -1111,7 +1260,8 @@ def run_window():
             geo.update({k: v for k, v in json.load(f).items() if k in geo})
     except (OSError, ValueError):
         pass
-    window = webview.create_window("PSIV Auto-Tracker", DASHBOARD_URL, width=geo["width"], height=geo["height"],
+    global app_window
+    window = app_window = webview.create_window("PSIV Auto-Tracker", DASHBOARD_URL, width=geo["width"], height=geo["height"],
                                    x=geo["x"], y=geo["y"], min_size=(800, 560), background_color="#000000")
 
     # Keep track of the size and place as they change. Asking the window for them while it closes can hang it
@@ -1264,6 +1414,7 @@ if __name__ == "__main__":
         threading.Thread(target=check_for_update, daemon=True).start()
     threading.Thread(target=retroarch_ram_watcher, daemon=True).start()
     threading.Thread(target=sample_file_watcher, daemon=True).start()
+    threading.Thread(target=seed_folder_watcher, daemon=True).start()
     threading.Thread(target=watchdog, daemon=True).start()
     threading.Thread(target=run_ws_server, daemon=True).start()
     threading.Thread(

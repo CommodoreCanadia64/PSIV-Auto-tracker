@@ -12,6 +12,8 @@ Auto-tracker for the Phantasy Star IV "Profound Distortion" randomizer, for BizH
 - **Live dashboard everywhere.** The app window, http://127.0.0.1:8080/ and the website all update instantly over
   the WebSocket. Your checkmarks and notes are kept between runs.
 
+- **Roll a seed from the tracker.** **🎲 Roll** opens the randomizer (an `.exe`, or a Steam shortcut on Linux), and
+  with a **📁 Seed folder** set, each new spoiler log loads by itself: seed, flags, objectives and bosses.
 - **Updates itself.** When a new version is out, the tracker shows a bar with **Update now**: it downloads the new
   version, checks it, installs it and restarts. Your checkmarks, notes and settings are kept.
 

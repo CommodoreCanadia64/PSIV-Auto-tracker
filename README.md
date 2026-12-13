@@ -55,6 +55,10 @@ the new version, installs it and restarts; your checkmarks, notes and settings s
 - **Maps:** the map buttons cycle through each map at a larger size, or keep them all grouped.
 - **Pins:** show how many chests each location has. Hover over one for a quick tooltip.
 - **Reset:** the RESET button clears all progress, on the dashboard and in the relay.
+- **Rolling seeds:** **🎲 Roll** opens the randomizer. The first time, pick it: the randomizer's `.exe` on Windows; on
+  Linux a Steam desktop shortcut (in Steam: right-click it › Manage › Add desktop shortcut) or the `.exe` (runs with
+  Wine). **📁 Seed folder** is the folder it writes spoiler logs to: each new spoiler log loads by itself, just like
+  Seed Select (seed, flags, objectives, bosses).
 - **Timer hotkeys (Stream Deck, pedals, macro keys):** have the button run a command, so it works even while the
   emulator has focus:
   - start/stop: `curl -s http://127.0.0.1:8080/toggle`
