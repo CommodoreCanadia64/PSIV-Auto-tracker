@@ -52,6 +52,13 @@ the [website](https://commodorecanadia64.github.io/PSIV-Auto-tracker/) connects 
 - **Maps:** the map buttons cycle through each map at a larger size, or keep them all grouped.
 - **Pins:** show how many chests each location has. Hover over one for a quick tooltip.
 - **Reset:** the RESET button clears all progress, on the dashboard and in the relay.
+- **Timer hotkeys (Stream Deck, pedals, macro keys):** have the button run a command, so it works even while the
+  emulator has focus:
+  - start/stop: `curl -s http://127.0.0.1:8080/toggle`
+  - reset: `curl -s http://127.0.0.1:8080/reset`
+
+  With the tracker window focused, F24 or Space starts and stops the timer and F23 resets it. On Linux, F23 is
+  usually taken by the system (touchpad off), so use the commands above there.
 
 ## Building it yourself
 
