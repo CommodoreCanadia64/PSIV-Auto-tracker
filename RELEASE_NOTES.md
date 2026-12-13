@@ -14,6 +14,8 @@ Auto-tracker for the Phantasy Star IV "Profound Distortion" randomizer, for BizH
 
 - **Roll a seed from the tracker.** **🎲 Roll** opens the randomizer (an `.exe`, or a Steam shortcut on Linux), and
   with a **📁 Seed folder** set, each new spoiler log loads by itself: seed, flags, objectives and bosses.
+- **MD+ patching.** With **🎵 MD+** on, each new seed is patched for MD+ by itself: a separate `(MD+)` copy of the
+  ROM, ready to play.
 - **Updates itself.** When a new version is out, the tracker shows a bar with **Update now**: it downloads the new
   version, checks it, installs it and restarts. Your checkmarks, notes and settings are kept.
 

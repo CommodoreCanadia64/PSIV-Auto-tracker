@@ -1231,6 +1231,92 @@ def broadcast_raw(obj):
 
 latest_spoiler = {"name": None, "text": None, "mtime": 0.0}
 
+# ---- MD+: patch each new seed's ROM with the MD+ IPS that ships with the tracker (mdplus/psiv-mdplus.ips)
+MDPLUS_IPS = os.path.join(BASE_DIR, "mdplus", "psiv-mdplus.ips")
+ROM_EXTS = (".md", ".bin", ".gen", ".smd")
+MAX_UNPATCHED = 0x300000          # the patch adds its code from 3 MB on: a bigger ROM is likely patched already
+
+
+def apply_ips(rom, ips):
+    """Standard IPS: records of offset/size/data, RLE runs, and an optional truncation size after EOF."""
+    if ips[:5] != b"PATCH":
+        raise ValueError("not an IPS patch")
+    out = bytearray(rom)
+    p = 5
+    while True:
+        if ips[p:p + 3] == b"EOF":
+            p += 3
+            break
+        off = int.from_bytes(ips[p:p + 3], "big")
+        size = int.from_bytes(ips[p + 3:p + 5], "big")
+        p += 5
+        if size == 0:                                       # RLE run
+            size = int.from_bytes(ips[p:p + 2], "big")
+            chunk = bytes([ips[p + 2]]) * size
+            p += 3
+        else:
+            chunk = ips[p:p + size]
+            p += size
+        if off + size > len(out):
+            out.extend(b"\0" * (off + size - len(out)))
+        out[off:off + size] = chunk
+    if len(ips) >= p + 3:
+        out = out[:int.from_bytes(ips[p:p + 3], "big")]
+    return bytes(out)
+
+
+def find_seed_rom(folder, spoiler_path):
+    """The ROM the randomizer wrote with this spoiler log: same name start if possible, else the newest ROM written
+    within two minutes of it."""
+    stem = os.path.splitext(os.path.basename(spoiler_path))[0].lower()
+    spoiler_time = os.path.getmtime(spoiler_path)
+    best, best_score = None, None
+    for entry in os.scandir(folder):
+        name = entry.name.lower()
+        if not entry.is_file() or not name.endswith(ROM_EXTS) or "(md+)" in name:
+            continue
+        age = abs(entry.stat().st_mtime - spoiler_time)
+        if age > 120:
+            continue
+        rom_stem = os.path.splitext(name)[0]
+        shared = len(os.path.commonprefix([rom_stem, stem]))
+        score = (shared, -age)
+        if best_score is None or score > best_score:
+            best, best_score = entry.path, score
+    return best
+
+
+def patch_seed_for_mdplus(spoiler_path):
+    """Returns a message for the dashboard."""
+    folder = os.path.dirname(spoiler_path)
+    rom_path = None
+    for _ in range(10):                                     # the ROM may land a moment after the log
+        rom_path = find_seed_rom(folder, spoiler_path)
+        if rom_path:
+            break
+        time.sleep(1)
+    if not rom_path:
+        return "MD+: no ROM found next to the spoiler log, so nothing was patched."
+    with open(rom_path, "rb") as f:
+        rom = f.read()
+    if len(rom) > MAX_UNPATCHED:
+        return f"MD+: {os.path.basename(rom_path)} is already bigger than 3 MB (patched already?), so it was left alone."
+    if rom[0x100:0x104] not in (b"SEGA", b" SEG"):
+        return f"MD+: {os.path.basename(rom_path)} doesn't look like a Mega Drive ROM, so it was left alone."
+    with open(MDPLUS_IPS, "rb") as f:
+        patched = bytearray(apply_ips(rom, f.read()))
+    # the patch carries the header checksum of the seed it was made from: set this ROM's own
+    words = sum(int.from_bytes(patched[i:i + 2], "big") for i in range(0x200, len(patched) - 1, 2))
+    patched[0x18E:0x190] = (words & 0xFFFF).to_bytes(2, "big")
+    patched = bytes(patched)
+    stem, ext = os.path.splitext(rom_path)
+    out_path = f"{stem} (MD+){ext}"
+    with open(out_path + ".part", "wb") as f:
+        f.write(patched)
+    os.replace(out_path + ".part", out_path)
+    print(f"[ MD+ ] Patched {os.path.basename(rom_path)} -> {os.path.basename(out_path)}")
+    return f"MD+: patched, play {os.path.basename(out_path)}"
+
 
 def seed_folder_watcher():
     """Load each new spoiler log that appears in the seed folder (only ones written after the tracker started)."""
@@ -1257,6 +1343,12 @@ def seed_folder_watcher():
                     latest_spoiler.update(name=entry.name, text=text, mtime=mtime)
                     print(f"[ SEEDS ] New spoiler log: {entry.name}")
                     broadcast_raw({"_spoiler": {"name": entry.name, "text": text}})
+                    if load_settings().get("mdplus") and os.path.exists(MDPLUS_IPS):
+                        try:
+                            note = patch_seed_for_mdplus(entry.path)
+                        except Exception as exc:
+                            note = f"MD+: patching failed ({exc})"
+                        broadcast_raw({"_note": note})
             except OSError:
                 pass
         time.sleep(1.0)
@@ -1266,7 +1358,13 @@ def seed_folder_watcher():
 def seeds_info():
     s = load_settings()
     return jsonify({"randomizer": s.get("randomizer"), "seed_folder": s.get("seed_folder"),
-                    "can_pick": app_window is not None})
+                    "mdplus": bool(s.get("mdplus")), "can_pick": app_window is not None})
+
+
+@app.route("/seeds/mdplus", methods=["POST"])
+def seeds_mdplus():
+    s = save_settings(mdplus=not load_settings().get("mdplus"))
+    return jsonify({"mdplus": s["mdplus"]})
 
 
 @app.route("/seeds/roll", methods=["POST"])

@@ -38,7 +38,7 @@ jobs:
           pyinstaller --onefile --noconsole --icon tracker.ico
           --collect-all webview --collect-submodules websockets --hidden-import=flask
           --add-data "index.html;." --add-data "tracker.lua;." --add-data "tracker.ico;." --add-data "VERSION;."
-          --add-data "images;images" --add-data "maps;maps"
+          --add-data "images;images" --add-data "maps;maps" --add-data "mdplus;mdplus"
           --name "PSIV-Auto-Tracker" relay.py
 
       - name: Self-test the built app
@@ -73,7 +73,7 @@ jobs:
           pack() { name=$1; shift; mkdir -p "$name"; cp -r "$@" "$name"/; zip -qr "out/$name.zip" "$name"; }
           docs="tracker.lua README.md RETROARCH.md"
           pack PSIV-Auto-Tracker-Windows exe/PSIV-Auto-Tracker.exe $docs
-          pack PSIV-Auto-Tracker-Linux   relay.py requirements.txt start_linux.sh index.html images maps tracker.ico tracker.png VERSION $docs
+          pack PSIV-Auto-Tracker-Linux   relay.py requirements.txt start_linux.sh index.html images maps mdplus tracker.ico tracker.png VERSION $docs
           (cd out && sha256sum *.zip > SHA256SUMS.txt)   # the app checks its update download against this
           ls -la out; cat out/SHA256SUMS.txt
 

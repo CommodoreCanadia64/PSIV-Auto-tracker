@@ -59,6 +59,8 @@ the new version, installs it and restarts; your checkmarks, notes and settings s
   Linux too: if you run it through Steam (Proton) as a non-Steam game, the tracker opens it through Steam; otherwise
   with Wine. **📁 Seed folder** is the folder it writes spoiler logs to: each new spoiler log loads by itself, just like
   Seed Select (seed, flags, objectives, bosses).
+- **MD+:** turn on **🎵 MD+** and each new seed's ROM is also patched for MD+ music, as a separate copy named
+  `<seed> (MD+).md` next to it (the randomizer's ROM isn't changed). The patch comes with the tracker.
 - **Timer hotkeys (Stream Deck, pedals, macro keys):** have the button run a command, so it works even while the
   emulator has focus:
   - start/stop: `curl -s http://127.0.0.1:8080/toggle`

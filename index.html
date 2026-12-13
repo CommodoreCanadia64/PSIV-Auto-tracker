@@ -697,6 +697,7 @@ h3 { margin-top: 0; border-bottom: 1px solid var(--border); padding-bottom: 5px;
     <button class="tab-btn seed-btn" id="seed-select-btn" onclick="document.getElementById('seed-upload').click()">Seed Select</button>
     <button class="tab-btn seed-btn" id="seed-roll-btn" onclick="rollSeed()" title="Open the randomizer to roll a new seed">🎲 Roll</button>
     <button class="tab-btn seed-btn" id="seed-folder-btn" onclick="pickSeedFolder()" title="The folder the randomizer writes spoiler logs to: each new one loads by itself">📁 Seed folder</button>
+    <button class="tab-btn seed-btn" id="mdplus-btn" onclick="toggleMdplus()" title="Patch each new seed's ROM for MD+ (writes a separate '(MD+)' copy)">🎵 MD+: off</button>
     
     <!-- Seed info display -->
     <div id="seed-info-bar">
@@ -945,6 +946,25 @@ async function pickSeedFolder() {
         seedNote(r.seed_folder ? `New spoiler logs in ${r.seed_folder} will load by themselves.` : 'No seed folder set.');
     } catch (err) { seedNote('The seed folder needs the tracker app running.'); }
 }
+
+async function showMdplus(state) {
+    const btn = document.getElementById('mdplus-btn');
+    if (!btn) return;
+    if (state === undefined) {
+        try { state = (await (await fetch(appBase() + '/seeds')).json()).mdplus; } catch (err) { return; }
+    }
+    btn.textContent = state ? '🎵 MD+: on' : '🎵 MD+: off';
+    btn.classList.toggle('seed-loaded', !!state);
+}
+
+async function toggleMdplus() {
+    try {
+        const r = await (await fetch(appBase() + '/seeds/mdplus', { method: 'POST' })).json();
+        showMdplus(r.mdplus);
+        seedNote(r.mdplus ? 'New seeds will be patched for MD+ (a separate "(MD+)" copy next to the ROM).' : 'MD+ patching is off.');
+    } catch (err) { seedNote('MD+ patching needs the tracker app running.'); }
+}
+setTimeout(() => showMdplus(), 1500);
 
 function loadSpoilerFile(input) {
     if (!input.files || !input.files[0]) return;
@@ -1470,6 +1490,7 @@ function connectWebSocket() {
     ws.onmessage = (event) => {
         let payload;
         try { payload = JSON.parse(event.data); } catch (err) { return; }
+        if (payload._note) { seedNote(payload._note); return; }
         if (payload._spoiler) {          // the app found a new spoiler log in the seed folder
             loadSpoilerText(payload._spoiler.text);
             seedNote(`Loaded seed ${spoilerData && spoilerData.seed ? spoilerData.seed : ''} from ${payload._spoiler.name}`);
