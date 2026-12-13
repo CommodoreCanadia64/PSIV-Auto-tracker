@@ -711,6 +711,9 @@ h3 { margin-top: 0; border-bottom: 1px solid var(--border); padding-bottom: 5px;
     <button class="timer-btn" onclick="resetTimer()">RESET</button>
 </div>
 <button class="tab-btn reset-btn" onclick="resetTracker()">RESET TRACKER</button>
+    <!-- the app's version, small in the menu's bottom-right corner -->
+    <div id="app-version" style="position:absolute;right:12px;bottom:1px;font:10px/1 sans-serif;color:#6f8f96;
+         opacity:0.8;pointer-events:none;user-select:none"></div>
     </div>
 
         <div id="map-resizer-wrap">
@@ -1799,9 +1802,6 @@ window.onload = () => {
 };
     </script>
 
-<!-- The app's version, small in the bottom-right corner -->
-<div id="app-version" style="position:fixed;right:8px;bottom:5px;z-index:9998;font:11px sans-serif;color:#6f8f96;
-     opacity:0.75;pointer-events:none;user-select:none"></div>
 <!-- Update bar: the tracker app checks GitHub for a newer release and offers to update itself -->
 <div id="update-bar" style="display:none;position:fixed;top:0;left:0;right:0;z-index:9999;background:#06222a;
      border-bottom:1px solid #00e5ff;color:#e8fbff;font:14px/1.4 sans-serif;padding:8px 14px;text-align:center">
