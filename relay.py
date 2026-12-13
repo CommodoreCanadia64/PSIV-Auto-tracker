@@ -1234,7 +1234,26 @@ latest_spoiler = {"name": None, "text": None, "mtime": 0.0}
 # ---- MD+: patch each new seed's ROM with the MD+ IPS that ships with the tracker (mdplus/psiv-mdplus.ips)
 MDPLUS_IPS = os.path.join(BASE_DIR, "mdplus", "psiv-mdplus.ips")
 ROM_EXTS = (".md", ".bin", ".gen", ".smd")
-MAX_UNPATCHED = 0x300000          # the patch adds its code from 3 MB on: a bigger ROM is likely patched already
+MAX_ROM = 0x400000
+
+
+def ips_records(ips):
+    """(offset, bytes) of each record of an IPS patch."""
+    if ips[:5] != b"PATCH":
+        raise ValueError("not an IPS patch")
+    out, p = [], 5
+    while ips[p:p + 3] != b"EOF":
+        off = int.from_bytes(ips[p:p + 3], "big")
+        size = int.from_bytes(ips[p + 3:p + 5], "big")
+        p += 5
+        if size == 0:
+            size = int.from_bytes(ips[p:p + 2], "big")
+            out.append((off, bytes([ips[p + 2]]) * size))
+            p += 3
+        else:
+            out.append((off, ips[p:p + size]))
+            p += size
+    return out
 
 
 def apply_ips(rom, ips):
@@ -1299,12 +1318,18 @@ def patch_seed_for_mdplus(spoiler_path):
         return "MD+: no ROM found next to the spoiler log, so nothing was patched."
     with open(rom_path, "rb") as f:
         rom = f.read()
-    if len(rom) > MAX_UNPATCHED:
-        return f"MD+: {os.path.basename(rom_path)} is already bigger than 3 MB (patched already?), so it was left alone."
-    if rom[0x100:0x104] not in (b"SEGA", b" SEG"):
-        return f"MD+: {os.path.basename(rom_path)} doesn't look like a Mega Drive ROM, so it was left alone."
+    name = os.path.basename(rom_path)
+    if len(rom) > MAX_ROM or rom[0x100:0x104] not in (b"SEGA", b" SEG"):
+        return f"MD+: {name} doesn't look like a Mega Drive ROM, so it was left alone."
     with open(MDPLUS_IPS, "rb") as f:
-        patched = bytearray(apply_ips(rom, f.read()))
+        ips = f.read()
+    records = ips_records(ips)
+    if all(rom[o:o + len(b)] == b for o, b in records):
+        return f"MD+: {name} already has MD+, nothing to do."
+    for o, b in records:                      # the patch's own code goes into empty space: it must still be empty
+        if len(b) >= 32 and o + len(b) <= len(rom) and rom[o:o + len(b)].strip(b"\x00").strip(b"\xff"):
+            return f"MD+: {name} uses the space MD+ needs (another patch?), so it was left alone."
+    patched = bytearray(apply_ips(rom, ips))
     # the patch carries the header checksum of the seed it was made from: set this ROM's own
     words = sum(int.from_bytes(patched[i:i + 2], "big") for i in range(0x200, len(patched) - 1, 2))
     patched[0x18E:0x190] = (words & 0xFFFF).to_bytes(2, "big")
