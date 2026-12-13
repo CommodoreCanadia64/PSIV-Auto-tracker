@@ -1,42 +1,68 @@
+# Phantasy Star IV Auto-Tracker
 
-PS4 Profound Distortion Autotracker
+An auto-tracker for the **Phantasy Star IV "Profound Distortion" randomizer**. It reads your game as you play and
+lights up a dashboard for you, so you can focus on the run while it handles the bookkeeping.
 
-A streamlined tracking suite for the Phantasy Star IV "Profound Distortion" Randomizer. This tool connects your game to a visual dashboard, letting you focus on the run while the software handles the bookkeeping.
+**[⬇ Download the latest release](https://github.com/CommodoreCanadia64/PSIV-Auto-tracker/releases/latest)** ·
+**[Open the dashboard](https://commodorecanadia64.github.io/PSIV-Auto-tracker/)**
 
-Brief Description
-This project consists of three parts: a System Tray Application (the .exe) that monitors game memory, lua script that calls out memory addresses, and a Web Dashboard (the .html) that displays your progress. It automatically tracks items, dungeon completions, featuring an OLED-friendly high-contrast HUD.
+## How it works
 
+It has three parts:
 
-Installation
-Emulator Requirement: This tracker requires BizHawk 2.11  and the gens+ core to function correctly.
+| Part | What it does |
+|---|---|
+| `tracker.lua` | runs inside BizHawk and reads the game's memory |
+| The relay (`PSIV-Auto-Tracker.exe` on Windows, a Python script on Linux) | sits in the system tray and passes that data on |
+| [The dashboard](https://commodorecanadia64.github.io/PSIV-Auto-tracker/) | a web page showing your items, rings and dungeons, with an OLED-friendly high-contrast HUD |
 
-Lua Setup: Run the provided Lua script within BizHawk to begin exporting game data.
+## Requirements
 
-run the python (bridge) script (linux) or
-download and launch the sniffer.exe (windows) 
+- **BizHawk 2.11** with the **Gens+** core
+- Windows, or Linux with Python 3
 
-https://commodorecanadia64.github.io/PSIV-Auto-tracker/
+## Setup
 
-Verify Connection: A Green LED at the top left of the page confirms the dashboard is successfully talking to the system tray app.
+### Windows
+1. From the [latest release](https://github.com/CommodoreCanadia64/PSIV-Auto-tracker/releases/latest), download
+   `PSIV-Auto-Tracker.exe` and `tracker.lua`, and put them **in the same folder**.
+2. Start `PSIV-Auto-Tracker.exe`. It runs in the system tray.
+3. In BizHawk, open the Lua Console and run `tracker.lua`.
+4. Open the [dashboard](https://commodorecanadia64.github.io/PSIV-Auto-tracker/).
 
+### Linux
+1. Download `PSIV-Auto-Tracker-Linux.zip` from the
+   [latest release](https://github.com/CommodoreCanadia64/PSIV-Auto-tracker/releases/latest) and unzip it.
+2. Run `./start_linux.sh` in that folder. The first run installs what it needs.
+3. In BizHawk, open the Lua Console and run `tracker.lua` from the same folder.
+4. Open the [dashboard](https://commodorecanadia64.github.io/PSIV-Auto-tracker/).
 
-How to Use
-Automatic Updates: Items, rings, and dungeon flags light up automatically as they are updated in game memory.
+**Connected?** A green LED at the top left of the dashboard means it's talking to the relay.
 
-Objectives Panel:
+## How to use it
 
-Left-Click: Click inside a box to type custom notes or goals.
+- **Automatic updates:** items, rings and dungeon flags light up on their own as the game's memory changes.
+- **Objectives panel:**
+  - **Left-click** a box to type your own notes or goals.
+  - **Right-click** it to mark it done: the box dims and the text is struck through.
+- **Locations panel:** grouped by planet colour: orange for Motavia, blue for Dezolis, magenta for Rykros and white
+  for space.
+- **Entrance rando:** use the Locations panel's text fields to note where warps and entrances lead.
+- **Maps:** the map buttons cycle through each map at a larger size, or keep them all grouped.
+- **Pins:** show how many chests each location has. Hover over one for a quick tooltip.
+- **Reset:** the RESET button clears all progress, on the dashboard and in the relay.
 
-Right-Click: Toggle a task as "Done". The box will dim and the text will be struck through.
+## Building it yourself
 
-Locations Panel: Locations are grouped by color to match their respective planets (Orange for Motavia, Blue for Dezolis, Magenta for Rykros, and White for Space).
+Pushing a version tag builds the Windows app and publishes a release with the downloads:
 
-Retrance Mode: You can use the text fields in the Locations panel to make manual notes to track where specific warps or entrances lead.
+```
+git tag v1.1.0
+git push origin v1.1.0
+```
 
-Resetting: Click the RESET button on the web dashboard to clear all current progress from both the visual display and the system tray memory.
+To run the relay from source: `pip install -r requirements.txt`, then `python relay_sniffer.py`.
 
-Maps: you can use the map buttons to cycle through each map in a larger format or keep them all grouped.
-Pins: display a number of how many chests are in each respective locations, and hover over each pin for a quick tooltip
+## Credits
 
-Created by:
-CommodoreCanadia64
+Created by **CommodoreCanadia64**.

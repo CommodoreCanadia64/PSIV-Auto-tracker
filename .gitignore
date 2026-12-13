@@ -4,3 +4,12 @@
 !.dev.vars.example
 .env*
 !.env.example
+
+# python
+.venv/
+__pycache__/
+data.txt
+# builds
+build/
+dist/
+*.spec

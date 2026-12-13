@@ -16,13 +16,13 @@ if %errorlevel% neq 0 (
 
 :: Automatically install required libraries quietly
 echo [1/2] Checking and installing dependencies...
-pip install -q Flask Flask-CORS
+pip install -q -r requirements.txt
 
 :: Launch your backend script silently in the background
 echo [2/2] Launching your tracker memory relay...
 echo.
 echo Leave this window open while playing! You can close it when finished.
 echo.
-python sniffer.py
+python relay_sniffer.py
 
 pause
