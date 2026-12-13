@@ -2,7 +2,7 @@
 
     python ramfind.py [folder]        (default: your temp folder)
 
-Reads psiv_snaps.txt there. Labels: before, started, alive, dying, other.
+Reads psiv_snaps.txt there. Labels: before, started, alive, dying, other, wpbefore, wpafter, rebefore, reafter.
 """
 import os, sys, tempfile
 
@@ -50,3 +50,23 @@ if snaps.get("before") and snaps.get("started"):
     print("\n== bytes that change when a new game starts")
     for score, i, b, a in bytes_that_flip(snaps["before"], snaps["started"])[:25]:
         print(f"  {A(i):#08x}  before {b:#04x} -> started {a:#04x}")
+
+
+def flag_bits(before, after, name):
+    """Flag bits (0xFFF100-0xFFF164, what the tracker reads) that are off before the boss and on after it."""
+    print(f"\n== {name}: flag bits that switch on when the boss is beaten")
+    found = False
+    for off in range(0xF100, 0xF165):
+        for bit in range(8):
+            m = 1 << bit
+            if all(not s[off] & m for _, s in before) and all(s[off] & m for _, s in after):
+                found = True
+                print(f"  {A(off):#08x} bit {bit} (mask {m:#04x})  tracker: parts[{off - 0xF100 + 1}] & {m:#04x}")
+    if not found:
+        print("  none in the flag area; other bytes that changed:")
+        for _, i, b, a in bytes_that_flip(before, after)[:15]:
+            print(f"  {A(i):#08x}  {b:#04x} -> {a:#04x}")
+
+for pre, post, name in (("wpbefore", "wpafter", "Weapon Plant"), ("rebefore", "reafter", "Reshel")):
+    if snaps.get(pre) and snaps.get(post):
+        flag_bits(snaps[pre], snaps[post], name)

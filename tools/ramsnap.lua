@@ -30,7 +30,7 @@ local function snap(label)
     print(string.format("Saved #%d %-8s frame %d -> %s", count, label, emu.framecount(), dir .. sep .. name))
 end
 
-local form = forms.newform(300, 250, "PSIV RAM snapshots")
+local form = forms.newform(300, 400, "PSIV RAM snapshots")
 local y = 10
 local function btn(caption, label)
     forms.button(form, caption, function() snap(label) end, 10, y, 270, 30)
@@ -41,6 +41,10 @@ btn("Just started (new game)", "started")
 btn("Final boss alive", "alive")
 btn("Final boss dying", "dying")
 btn("Other battle", "other")
+btn("Weapon Plant: before the boss", "wpbefore")
+btn("Weapon Plant: boss beaten", "wpafter")
+btn("Reshel: before the boss", "rebefore")
+btn("Reshel: boss beaten", "reafter")
 print("PSIV RAM snapshots: ready. Files go to " .. dir)
 
 while true do emu.frameadvance() end
