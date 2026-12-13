@@ -66,7 +66,7 @@ jobs:
           pack() { name=$1; shift; mkdir -p "$name"; cp -r "$@" "$name"/; zip -qr "out/$name.zip" "$name"; }
           docs="tracker.lua README.md RETROARCH.md"
           pack PSIV-Auto-Tracker-Windows exe/PSIV-Auto-Tracker.exe $docs
-          pack PSIV-Auto-Tracker-Linux   relay.py requirements.txt start_linux.sh index.html images maps tracker.ico $docs
+          pack PSIV-Auto-Tracker-Linux   relay.py requirements.txt start_linux.sh index.html images maps tracker.ico tracker.png $docs
           ls -la out
 
       - name: Publish the release

@@ -12,4 +12,22 @@ if ! .venv/bin/python -c "import gi; gi.require_version('WebKit2', '4.1')" 2>/de
     echo "No app window support (WebKitGTK); the dashboard will open in your browser."
     echo "For the app window: sudo pacman -S python-gobject webkit2gtk-4.1  (Arch/CachyOS)"
 fi
+# Put PSIV Auto-Tracker in the app menu (points at this folder; run this script once after moving the folder)
+DIR="$(pwd)"
+APPS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+mkdir -p "$APPS"
+cat > "$APPS/psiv-auto-tracker.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=PSIV Auto-Tracker
+Comment=Auto-tracker for the Phantasy Star IV randomizer (BizHawk or RetroArch)
+Exec="$DIR/start_linux.sh"
+Path=$DIR
+Icon=$DIR/tracker.png
+Terminal=false
+Categories=Game;
+StartupNotify=true
+DESKTOP
+command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database -q "$APPS" 2>/dev/null
+
 exec .venv/bin/python relay.py "$@"

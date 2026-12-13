@@ -28,7 +28,8 @@ With **RetroArch**, no Lua is needed: the app asks RetroArch for the game's memo
    `PSIV-Auto-Tracker-Windows.zip` or `PSIV-Auto-Tracker-Linux.zip`, and unzip it.
 2. Start the app from that folder. The tracker opens in its own window:
    - Windows: `PSIV-Auto-Tracker.exe`. It puts `tracker.lua` next to itself.
-   - Linux: `./start_linux.sh` (the first run sets itself up)
+   - Linux: `./start_linux.sh` (the first run sets itself up). It also adds **PSIV Auto-Tracker** to your app menu,
+     so after that you can start it from there.
 3. Connect your emulator:
    - **BizHawk:** open the Lua Console and run `tracker.lua` from that folder. It connects to the app on its own,
      and reconnects if the app restarts.

@@ -886,7 +886,9 @@ def run_window():
         except Exception:
             pass
     window.events.closing += remember
-    icon = os.path.join(BASE_DIR, "tracker.ico")
+    icon = os.path.join(BASE_DIR, "tracker.png")
+    if not os.path.exists(icon):
+        icon = os.path.join(BASE_DIR, "tracker.ico")
     try:
         # keep the page's saved data (checkmarks, notes) between runs
         webview.start(private_mode=False, storage_path=os.path.join(DATA_DIR, "webview"),
