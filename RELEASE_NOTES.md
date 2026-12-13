@@ -2,22 +2,45 @@ Auto-tracker for the Phantasy Star IV "Profound Distortion" randomizer, for BizH
 
 ## New in v2.0.0
 
-- **A real app.** `PSIV-Auto-Tracker.exe` opens the tracker in its own window, with the relay built in. Just start
-  it, then run `tracker.lua` in BizHawk, or turn on Network Commands in RetroArch (no Lua needed). On Linux,
-  `start_linux.sh` does the same.
-- **One app for both emulators.** Two downloads instead of four: one for Windows, one for Linux.
-- **Much lighter BizHawk script.** `tracker.lua` now writes only when something in the game changes (plus once a
-  second), instead of every frame: about 60 times less writing. It shares the game through the system's temp folder,
-  so it no longer matters which folder the script is in.
-- **Live dashboard everywhere.** The app window, http://127.0.0.1:8080/ and the website all update instantly over
-  the WebSocket. Your checkmarks and notes are kept between runs.
+### A real app
+- **One app, its own window.** `PSIV-Auto-Tracker.exe` (Windows) or `start_linux.sh` (Linux) opens the tracker in
+  its own window, with the relay built in. No separate relay, no browser needed.
+- **One app for both emulators.** Two downloads instead of four: one for Windows, one for Linux, each working with
+  BizHawk and RetroArch.
+- **Linux app menu.** The first run adds **PSIV Auto-Tracker** to your app menu, with its icon.
+- **Remembers its window.** Size and position are kept between runs; your checkmarks, notes and settings too.
+- **Version shown** in the bottom-right corner of the top menu.
 
-- **Roll a seed from the tracker.** **🎲 Roll** opens the randomizer (an `.exe`, or a Steam shortcut on Linux), and
-  with a **📁 Seed folder** set, each new spoiler log loads by itself: seed, flags, objectives and bosses.
-- **MD+ patching.** With **🎵 MD+** on, each new seed is patched for MD+ by itself: a separate `(MD+)` copy of the
-  ROM, ready to play.
-- **Updates itself.** When a new version is out, the tracker shows a bar with **Update now**: it downloads the new
-  version, checks it, installs it and restarts. Your checkmarks, notes and settings are kept.
+### Updates itself
+- When a new version is out, a bar at the top offers **Update now**: it downloads the new version, checks it
+  against the release's checksums, installs it and restarts. Checkmarks, notes and settings are kept.
+
+### Seeds
+- **🎲 Roll** opens the randomizer from the tracker: its `.exe` on Windows; on Linux through Steam (Proton) if it's
+  a non-Steam game there, otherwise Wine.
+- **📁 Seed folder:** each new spoiler log the randomizer writes there loads by itself: seed, flags, objectives and
+  bosses, just like Seed Select.
+- **🎵 MD+:** each new seed's ROM is also patched for MD+ music, as a separate `(MD+)` copy, ready to play. The
+  patch comes with the tracker; the randomizer's ROM isn't changed.
+
+### BizHawk
+- **Much lighter script.** `tracker.lua` writes only when something in the game changes (plus once a second),
+  about 60 times less than before, through a small file in the system's temp folder. It no longer matters which
+  folder the script is in, or whether the app or BizHawk starts first.
+- **Works on BizHawk 2.11 for Linux**, which has no WebSocket support, and no BizHawk launch options are needed.
+
+### RetroArch
+- No Lua needed: the app reads the game's memory over RetroArch's Network Commands.
+- **Memory check** at http://127.0.0.1:8080/check shows whether it reads your game right.
+
+### Timer
+- **Hotkeys from anywhere** (Stream Deck, pedals, macro keys): `curl -s http://127.0.0.1:8080/toggle` starts and
+  stops the timer, `/reset` resets it. They work instantly, even when no game is running.
+- On Windows, Stream Deck's **System › Website** action does the same, with no command line.
+
+### Fixes
+- Closing the tracker window no longer freezes it (Linux).
+- The dashboard updates instantly everywhere: the app window, http://127.0.0.1:8080/ and the website.
 
 **Updating from v1.2.0 or older:** download this version by hand one last time, and use its `tracker.lua`. From
 now on the app offers updates by itself.

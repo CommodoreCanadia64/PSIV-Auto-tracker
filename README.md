@@ -40,8 +40,41 @@ the [website](https://commodorecanadia64.github.io/PSIV-Auto-tracker/) connects 
 
 **Connected?** A green LED at the top left of the dashboard means the app is reading your game.
 
-**Updates:** when a new version is out, the app shows a bar at the top with **Update now**. It downloads and checks
-the new version, installs it and restarts; your checkmarks, notes and settings stay.
+4. Optional, to roll seeds from the tracker (see [Seeds](#seeds) below): click **🎲 Roll** and pick the
+   randomizer, click **📁 Seed folder** and pick where it saves spoiler logs, and turn on **🎵 MD+** if you play with
+   MD+.
+
+## Updates
+
+When a new version is out, the app shows a bar at the top: **Update now** downloads the new version, checks it
+against the release's checksums, installs it and restarts. **Later** hides the bar until next time, and **what's
+new** opens the release notes. Your checkmarks, notes and settings stay. The version you have is shown in the
+bottom-right corner of the top menu.
+
+After an update, if you use BizHawk, reload `tracker.lua` in the Lua Console.
+
+Coming from v1.2.0 or older? Download the latest release by hand once; from then on the app updates itself.
+
+## Seeds
+
+The tracker can start the randomizer for you and load each new seed by itself.
+
+- **🎲 Roll** opens the randomizer. The first time, it asks you to pick it:
+  - **Windows:** the randomizer's `.exe`.
+  - **Linux:** the randomizer's `.exe` too. If you run it through Steam (Proton) as a non-Steam game, the tracker
+    opens it through Steam, the same as your library does; otherwise it uses Wine. A Steam desktop shortcut
+    (`.desktop`) works as well.
+
+  It's remembered from then on (if the file moves, Roll asks again). Roll starts the randomizer from its own
+  folder, like double-clicking it, so it finds its files (its database and so on) as usual. The tracker never
+  writes into the randomizer's folder.
+- **📁 Seed folder:** pick the folder the randomizer saves its spoiler logs to. Each new spoiler log that appears
+  there loads by itself: seed, flags, objectives and bosses, just like **Seed Select**. Click it again to change it.
+- **🎵 MD+:** click to turn on or off. With it on, each new seed's ROM is also patched for MD+ music, as a separate
+  copy next to it, named `<seed> (MD+).md`: play that one. The randomizer's own ROM isn't changed. The patch comes
+  with the tracker. A ROM that already has MD+ is skipped, and one that isn't a Mega Drive ROM is left alone, with a
+  note saying why.
+- **Seed Select** still loads a spoiler log by hand.
 
 ## How to use it
 
@@ -73,13 +106,39 @@ the new version, installs it and restarts; your checkmarks, notes and settings s
   With the tracker window focused, F24 or Space starts and stops the timer and F23 resets it. On Linux, F23 is
   usually taken by the system (touchpad off), so use the commands above there.
 
+## Where it keeps things
+
+Settings (randomizer, seed folder, MD+), the window's size and position, the dashboard's saved data and a log
+(`relay.log`, handy if something goes wrong) are in:
+
+- Windows: `%APPDATA%\PSIV-Auto-Tracker`
+- Linux: `~/.local/share/PSIV-Auto-Tracker`
+
+## Troubleshooting
+
+- **"Port 8080 is already in use":** the tracker is probably already running, maybe an older version. Close it and
+  start again.
+- **No green LED with RetroArch:** check that Network Commands is on (port 55355) and the core is Genesis Plus GX,
+  then open http://127.0.0.1:8080/check while the game runs.
+- **No green LED with BizHawk:** check that `tracker.lua` is running in the Lua Console. It prints
+  "PSIV tracker: running".
+- **The app window doesn't open on Linux:** install WebKitGTK (`sudo pacman -S python-gobject webkit2gtk-4.1` on
+  Arch/CachyOS). Without it the dashboard opens in your browser.
+
+## Uninstalling
+
+Delete the folder you unzipped, and the folder under [Where it keeps things](#where-it-keeps-things). On Linux, also
+delete `~/.local/share/applications/psiv-auto-tracker.desktop` to remove the app menu entry.
+
 ## Building it yourself
 
-Pushing a version tag builds the Windows app and publishes a release with both zips:
+Pushing a version tag builds the Windows app and publishes a release with both zips and their checksums
+(`SHA256SUMS.txt`, which the updater checks). A tag with a dash (`v2.1.0-beta1`) is published as a pre-release,
+offered only to people already on a beta:
 
 ```
-git tag v1.4.0
-git push origin v1.4.0
+git tag v2.1.0
+git push origin v2.1.0
 ```
 
 To run it from source: `pip install -r requirements.txt`, then `python relay.py` (or `run_from_source.bat` on
