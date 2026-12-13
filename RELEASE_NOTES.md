@@ -2,28 +2,29 @@ Auto-tracker for the Phantasy Star IV "Profound Distortion" randomizer, for BizH
 
 ## New in v1.3.0
 
-- **One relay for both emulators.** Start it, then either run `tracker.lua` in BizHawk or turn on Network Commands in
-  RetroArch (no Lua needed). Two downloads instead of four: one for Windows, one for Linux.
+- **A real app.** `PSIV-Auto-Tracker.exe` opens the tracker in its own window, with the relay built in. Just start
+  it, then run `tracker.lua` in BizHawk, or turn on Network Commands in RetroArch (no Lua needed). On Linux,
+  `start_linux.sh` does the same.
+- **One app for both emulators.** Two downloads instead of four: one for Windows, one for Linux.
 - **BizHawk uses a WebSocket now.** `tracker.lua` sends the game straight to the relay, 10 times a second, instead
   of rewriting `data.txt` every frame. It reconnects on its own.
-- **Live dashboard everywhere.** The website and the relay's own copy (http://127.0.0.1:8080/) update instantly
-  over the WebSocket. Each download includes the dashboard, images and maps.
+- **Live dashboard everywhere.** The app window, http://127.0.0.1:8080/ and the website all update instantly over
+  the WebSocket. Your checkmarks and notes are kept between runs.
 
-**Updating:** replace both `tracker.lua` and the relay; the old ones don't work with the new.
+**Updating:** use the new `tracker.lua` with the new app; the old ones don't work with the new.
 
 ## Downloads
 
 | File | For |
 |---|---|
-| `PSIV-Auto-Tracker-Windows.zip` | Windows: `PSIV-Auto-Tracker.exe` (nothing else to install), `tracker.lua`, the dashboard |
-| `PSIV-Auto-Tracker-Linux.zip` | Linux: `relay.py` with `start_linux.sh` (needs Python 3), `tracker.lua`, the dashboard |
+| `PSIV-Auto-Tracker-Windows.zip` | Windows 10/11: `PSIV-Auto-Tracker.exe` (nothing else to install) and `tracker.lua` |
+| `PSIV-Auto-Tracker-Linux.zip` | Linux: `start_linux.sh` (needs Python 3; WebKitGTK for the app window), `tracker.lua` |
 
 ## Getting started
 
-1. Unzip, then start the relay: `PSIV-Auto-Tracker.exe` (Windows) or `./start_linux.sh` (Linux).
+1. Unzip, then start the app: `PSIV-Auto-Tracker.exe` (Windows) or `./start_linux.sh` (Linux).
 2. **BizHawk** (2.11, Gens+ core): run `tracker.lua` in the Lua Console.
    **RetroArch** (Genesis Plus GX core): turn on Settings › Network › Network Commands (port 55355). No Lua needed.
-3. Open https://commodorecanadia64.github.io/PSIV-Auto-tracker/ or http://127.0.0.1:8080/. A green LED means
-   it's reading your game.
+3. Play. A green LED at the top left of the tracker means it's reading your game.
 
 Full instructions are in the [README](https://github.com/CommodoreCanadia64/PSIV-Auto-tracker#readme).

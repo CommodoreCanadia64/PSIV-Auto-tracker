@@ -20,22 +20,20 @@ RetroArch (UDP 55355) -> the relay -> your browser (http://127.0.0.1:8080/)
   `retroarch.cfg` is in `~/.config/retroarch/` (Linux), `~/.var/app/org.libretro.RetroArch/config/retroarch/`
   (Flatpak), or RetroArch's own folder (Windows).
 
-## 2. Start the relay
+## 2. Start the app
 
 - **Windows:** run `PSIV-Auto-Tracker.exe`. Nothing else to install.
-- **Linux:** run `./start_linux.sh`. The first run installs what it needs (Python 3).
+- **Linux:** run `./start_linux.sh`. The first run sets itself up (Python 3).
 
-Then open **http://127.0.0.1:8080/**. The relay can start before or after RetroArch. If RetroArch closes or goes back
-to its menu, the relay waits and picks the game up again on its own.
+The tracker opens in its own window. It can start before or after RetroArch. If RetroArch closes or goes back to its
+menu, the app waits and picks the game up again on its own.
 
 ## 3. First-time check
 
-Start RetroArch, load the game and get past the title screen. Then, in the unzipped folder, run:
+Start RetroArch, load the game and get past the title screen. With the app running, open
+**http://127.0.0.1:8080/check** in a browser (on Linux, `./start_linux.sh --check` works too).
 
-- Windows (in a Command Prompt): `PSIV-Auto-Tracker.exe --check`
-- Linux: `./start_linux.sh --check`
-
-It prints the items it sees in your inventory and the map pointer. If the items look wrong, the byte order guess is
+It shows the items it sees in your inventory and the map pointer. If the items look wrong, the byte order guess is
 off. On Linux, open `relay.py` and set `SWAP_BYTES = True` (or `False`) near the top, then check again. On Windows,
 please open an issue: the setting is built into the .exe.
 

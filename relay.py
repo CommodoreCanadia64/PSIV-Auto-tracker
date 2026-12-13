@@ -80,9 +80,21 @@ REENTRANCE_MAP_POINTERS = {
 }
 
 if getattr(sys, "frozen", False):
-    BASE_DIR = os.path.dirname(sys.executable)
+    APP_DIR  = os.path.dirname(sys.executable)          # where the .exe is (tracker.lua is put here)
+    BASE_DIR = getattr(sys, "_MEIPASS", APP_DIR)         # the dashboard, images and maps packed inside it
 else:
-    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+    APP_DIR = BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+# Settings and logs: %APPDATA%\PSIV-Auto-Tracker on Windows, ~/.local/share/PSIV-Auto-Tracker on Linux
+DATA_DIR = os.path.join(os.environ.get("APPDATA") or os.path.join(os.path.expanduser("~"), ".local", "share"),
+                        "PSIV-Auto-Tracker")
+os.makedirs(DATA_DIR, exist_ok=True)
+
+# A windowed .exe has no console: send what would be printed to a log file instead.
+if sys.stdout is None or sys.stderr is None:
+    _log = open(os.path.join(DATA_DIR, "relay.log"), "w", buffering=1, encoding="utf-8")
+    sys.stdout = sys.stdout or _log
+    sys.stderr = sys.stderr or _log
 
 game_data = {
     "AeroPrism": False, "Alshline": False, "EclipseTorch": False, "Elsydeon": False,
@@ -788,6 +800,16 @@ def images(filename):
 def maps(filename):
     return send_from_directory(os.path.join(BASE_DIR, "maps"), filename)
 
+@app.route("/check")
+def check_page():
+    """The RetroArch --check, as a page: http://127.0.0.1:8080/check"""
+    import contextlib, io
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        run_check()
+    return buf.getvalue(), 200, {"Content-Type": "text/plain; charset=utf-8"}
+
+
 @app.route("/data", methods=["GET"])
 def get_data():
     global remote_toggle_latch, remote_reset_latch
@@ -820,46 +842,110 @@ def remote_reset():
     return jsonify({"status": "success"}), 200
 
 
-# -------------------------------------------------------------------- tray
-def run_tray():
-    """A tray icon with Restart and Quit. Returns False if there's no tray here."""
-    try:
-        import pystray
-        from PIL import Image
-    except ImportError:
-        return False
-    try:
-        image = Image.open(os.path.join(BASE_DIR, "tracker.ico"))
-    except Exception:
-        image = Image.new("RGB", (64, 64), color=(0, 229, 255))
+# -------------------------------------------------------------------- app window
+DASHBOARD_URL = f"http://{HTTP_HOST}:{HTTP_PORT}/"
+WINDOW_FILE = os.path.join(DATA_DIR, "window.json")
 
-    def restart(icon, item):
-        perform_reset()
-        icon.stop()
-        os.execl(sys.executable, sys.executable, *sys.argv)
 
-    menu = (pystray.MenuItem("Restart", restart),
-            pystray.MenuItem("Quit", lambda i, j: os._exit(0)))
+def put_lua_next_to_app():
+    """The .exe carries tracker.lua inside it; put a copy next to the .exe for BizHawk to load."""
+    src, dst = os.path.join(BASE_DIR, "tracker.lua"), os.path.join(APP_DIR, "tracker.lua")
+    if src != dst and os.path.exists(src):
+        try:
+            with open(src, "rb") as f:
+                new = f.read()
+            old = open(dst, "rb").read() if os.path.exists(dst) else None
+            if old != new:
+                with open(dst, "wb") as f:
+                    f.write(new)
+                print(f"[ MAIN ] Wrote {dst}")
+        except OSError as exc:
+            print(f"[ MAIN ] Couldn't write tracker.lua next to the app: {exc}")
+
+
+def run_window():
+    """The dashboard in its own window. Returns False if there's no window support here."""
     try:
-        pystray.Icon("PSIV_Tracker", image, "PSIV Auto-Tracker", menu).run()
-        return True
+        import webview
     except Exception as exc:
-        print(f"[ TRAY ] No tray icon ({exc}); running in this window.")
+        print(f"[ WINDOW ] No app window ({exc}); open {DASHBOARD_URL} in a browser.")
         return False
+    geo = {"width": 1280, "height": 820, "x": None, "y": None}
+    try:
+        with open(WINDOW_FILE) as f:
+            geo.update({k: v for k, v in json.load(f).items() if k in geo})
+    except (OSError, ValueError):
+        pass
+    window = webview.create_window("PSIV Auto-Tracker", DASHBOARD_URL, width=geo["width"], height=geo["height"],
+                                   x=geo["x"], y=geo["y"], min_size=(800, 560), background_color="#000000")
+
+    def remember(*_):
+        try:
+            with open(WINDOW_FILE, "w") as f:
+                json.dump({"width": window.width, "height": window.height, "x": window.x, "y": window.y}, f)
+        except Exception:
+            pass
+    window.events.closing += remember
+    icon = os.path.join(BASE_DIR, "tracker.ico")
+    try:
+        # keep the page's saved data (checkmarks, notes) between runs
+        webview.start(private_mode=False, storage_path=os.path.join(DATA_DIR, "webview"),
+                      icon=icon if os.path.exists(icon) else None)
+    except Exception as exc:
+        print(f"[ WINDOW ] The app window failed ({exc}); open {DASHBOARD_URL} in a browser.")
+        return False
+    return True
+
+
+def show_message(text):
+    """A message the user sees even without a console: a small window if possible."""
+    print(text)
+    try:
+        import webview
+        webview.create_window("PSIV Auto-Tracker", html=f"<body style='background:#111;color:#eee;font:15px sans-serif;"
+                              f"padding:20px'><pre style='white-space:pre-wrap'>{text}</pre></body>",
+                              width=560, height=260)
+        webview.start()
+    except Exception:
+        pass
+
+
+def self_test():
+    """For the build machine: start the relay, play a fake BizHawk at it, check the dashboard sees it."""
+    from websockets.sync.client import connect
+    import urllib.request
+    line = ",".join(["1"] + ["0"] * 101 + ["0"] * 32 + ["0", "1"] + ["0"] * 17) + ",3EF8"   # Hydrofoil, in Nalya
+    ok = False
+    try:
+        with connect(f"ws://{WS_HOST}:{WS_PORT}", open_timeout=10) as game:
+            for _ in range(80):                       # 8 s: the 3 s warmup, then the settle
+                game.send(line)
+                time.sleep(0.1)
+                if game_data.get("Hydrofoil") and game_data.get("Nalya_Entered"):
+                    ok = True
+                    break
+        page = urllib.request.urlopen(DASHBOARD_URL, timeout=10)
+        pic = urllib.request.urlopen(DASHBOARD_URL + "images/hydrofoil.png", timeout=10)
+        ok = ok and page.status == 200 and pic.status == 200
+    except Exception as exc:
+        print(f"[ SELFTEST ] {exc}")
+        ok = False
+    print(f"[ SELFTEST ] {'PASS' if ok else 'FAIL'}")
+    return ok
 
 
 # -------------------------------------------------------------------- main
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="PSIV Auto-Tracker relay for BizHawk or RetroArch")
-    parser.add_argument("--check", action="store_true",
-                        help="read RetroArch's RAM once, print it, and exit")
+    parser.add_argument("--check", action="store_true", help="read RetroArch's RAM once, print it, and exit")
+    parser.add_argument("--no-window", action="store_true", help="no app window: use the dashboard in a browser")
+    parser.add_argument("--selftest", action="store_true", help="test the relay with a fake game, then exit")
     args = parser.parse_args()
     if args.check:
         run_check()
         sys.exit(0)
 
     # Stop early with a clear message if another program holds our ports
-    # (usually the old BizHawk bridge still running).
     busy = []
     for host, port in ((WS_HOST, WS_PORT), (HTTP_HOST, HTTP_PORT)):
         probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -872,12 +958,15 @@ if __name__ == "__main__":
             probe.close()
     if busy:
         ports = " and ".join(str(p) for p in busy)
-        print(f"[ ERROR ] Port {ports} already in use by another program.")
-        print("          Usually that's another copy of the relay still running.")
-        print("          See what's using it with:  ss -ltnp | grep -E ':8080|:8765'")
-        print("          Stop it, then start this bridge again.")
+        msg = (f"Port {ports} is already in use by another program.\n\n"
+               "Usually that's the tracker already running (maybe an older version). Close it, then start this again.")
+        if args.selftest or args.no_window:
+            print("[ ERROR ] " + msg)
+        else:
+            show_message(msg)
         sys.exit(1)
 
+    put_lua_next_to_app()
     threading.Thread(target=retroarch_ram_watcher, daemon=True).start()
     threading.Thread(target=watchdog, daemon=True).start()
     threading.Thread(target=run_ws_server, daemon=True).start()
@@ -885,13 +974,20 @@ if __name__ == "__main__":
         target=lambda: app.run(host=HTTP_HOST, port=HTTP_PORT, threaded=True),
         daemon=True,
     ).start()
+    print("[ MAIN ] Relay running. BizHawk: run tracker.lua. RetroArch: turn on Network Commands.", flush=True)
+    print(f"[ MAIN ] Dashboard: {DASHBOARD_URL}", flush=True)
 
-    print(f"[ MAIN ] Relay running. BizHawk: run tracker.lua. RetroArch: turn on Network Commands.", flush=True)
-    print(f"[ MAIN ] Dashboard: http://{HTTP_HOST}:{HTTP_PORT}/", flush=True)
+    if args.selftest:
+        time.sleep(2)
+        os._exit(0 if self_test() else 1)
 
-    if not run_tray():
+    if args.no_window or not run_window():
+        if not args.no_window:
+            import webbrowser
+            webbrowser.open(DASHBOARD_URL)          # no app window here: the dashboard in a browser instead
         try:
             while True:
                 time.sleep(1)
         except KeyboardInterrupt:
             print("\n[ SHUTDOWN ] Exiting gracefully...")
+    os._exit(0)

@@ -10,33 +10,35 @@ lights up a dashboard for you, so you can focus on the run while it handles the 
 
 | Part | What it does |
 |---|---|
-| The relay (`PSIV-Auto-Tracker.exe` on Windows, `relay.py` on Linux) | reads your game and streams your progress live to the dashboard. The same relay works for both emulators |
+| The app (`PSIV-Auto-Tracker.exe` on Windows, `start_linux.sh` on Linux) | opens the tracker in its own window, with the relay built in: it reads your game and updates the dashboard live. The same app works for both emulators |
 | `tracker.lua` | **BizHawk only:** runs in BizHawk and sends the game's memory to the relay over a WebSocket |
-| The dashboard | your items, rings and dungeons, with an OLED-friendly high-contrast HUD: [on the web](https://commodorecanadia64.github.io/PSIV-Auto-tracker/), or served by the relay at http://127.0.0.1:8080/ |
+| The dashboard | your items, rings and dungeons, with an OLED-friendly high-contrast HUD: in the app's window, or in a browser at http://127.0.0.1:8080/ or [on the web](https://commodorecanadia64.github.io/PSIV-Auto-tracker/) |
 
-With **RetroArch**, no Lua is needed: the relay asks RetroArch for the game's memory itself.
+With **RetroArch**, no Lua is needed: the app asks RetroArch for the game's memory itself.
 
 ## Requirements
 
 - **BizHawk 2.11** with the **Gens+** core, or **RetroArch** with the **Genesis Plus GX** core
-- Windows, or Linux with Python 3 (the Windows download needs nothing else)
+- Windows 10 or 11 (nothing else to install), or Linux with Python 3 (and WebKitGTK for the app window: on
+  Arch/CachyOS `sudo pacman -S python-gobject webkit2gtk-4.1`; without it the dashboard opens in your browser)
 
 ## Setup
 
 1. From the [latest release](https://github.com/CommodoreCanadia64/PSIV-Auto-tracker/releases/latest), download
    `PSIV-Auto-Tracker-Windows.zip` or `PSIV-Auto-Tracker-Linux.zip`, and unzip it.
-2. Start the relay from that folder and leave it running while you play:
-   - Windows: `PSIV-Auto-Tracker.exe`
-   - Linux: `./start_linux.sh` (the first run installs what it needs)
+2. Start the app from that folder. The tracker opens in its own window:
+   - Windows: `PSIV-Auto-Tracker.exe`. It puts `tracker.lua` next to itself.
+   - Linux: `./start_linux.sh` (the first run sets itself up)
 3. Connect your emulator:
-   - **BizHawk:** open the Lua Console and run `tracker.lua`. It connects to the relay on its own, and reconnects
-     if the relay restarts.
+   - **BizHawk:** open the Lua Console and run `tracker.lua` from that folder. It connects to the app on its own,
+     and reconnects if the app restarts.
    - **RetroArch:** use the Genesis Plus GX core and turn on **Settings › Network › Network Commands** (port 55355).
-     Skip `tracker.lua`. More in [RETROARCH.md](RETROARCH.md), including a `--check` to test the connection.
-4. Open the [dashboard](https://commodorecanadia64.github.io/PSIV-Auto-tracker/), or **http://127.0.0.1:8080/** (the
-   relay's own copy, handy if your browser won't let the website reach your PC).
+     No Lua needed. More in [RETROARCH.md](RETROARCH.md), including a check that it reads the game right.
 
-**Connected?** A green LED at the top left of the dashboard means the relay is reading your game.
+Prefer a browser, or a second screen? While the app runs, the dashboard is also at **http://127.0.0.1:8080/**, and
+the [website](https://commodorecanadia64.github.io/PSIV-Auto-tracker/) connects to it too.
+
+**Connected?** A green LED at the top left of the dashboard means the app is reading your game.
 
 ## How to use it
 
@@ -60,8 +62,8 @@ git tag v1.4.0
 git push origin v1.4.0
 ```
 
-To run the relay from source: `pip install -r requirements.txt`, then `python relay.py` (or `run_from_source.bat`
-on Windows).
+To run it from source: `pip install -r requirements.txt`, then `python relay.py` (or `run_from_source.bat` on
+Windows). `--no-window` skips the app window; `--check` tests RetroArch; `--selftest` tests the relay with a fake game.
 
 ## Credits
 

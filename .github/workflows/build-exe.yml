@@ -1,11 +1,11 @@
 name: Build and release
 
-# Every push to main checks the Windows app still builds.
+# Every push builds the Windows app and self-tests it (a fake game against the built .exe).
 # Pushing a version tag (git tag v1.4.0 && git push origin v1.4.0) also publishes a release with two zips,
 # Windows and Linux. Each works with BizHawk (run tracker.lua) or RetroArch (no Lua needed).
 on:
   push:
-    branches: [main]
+    branches: ['**']
     tags: ['v*']
   workflow_dispatch:
 
@@ -27,12 +27,21 @@ jobs:
           python -m pip install --upgrade pip
           pip install pyinstaller -r requirements.txt
 
-      - name: Build the relay
+      - name: Build the app (relay + window, dashboard packed inside)
         run: >
-          pyinstaller --onefile --icon tracker.ico
-          --hidden-import=pystray --hidden-import=pystray._win32 --hidden-import=PIL --hidden-import=flask
-          --collect-submodules websockets
+          pyinstaller --onefile --noconsole --icon tracker.ico
+          --collect-all webview --collect-submodules websockets --hidden-import=flask
+          --add-data "index.html;." --add-data "tracker.lua;." --add-data "tracker.ico;."
+          --add-data "images;images" --add-data "maps;maps"
           --name "PSIV-Auto-Tracker" relay.py
+
+      - name: Self-test the built app
+        shell: pwsh
+        run: |
+          $p = Start-Process dist\PSIV-Auto-Tracker.exe -ArgumentList '--selftest' -Wait -PassThru
+          Get-Content "$env:APPDATA\PSIV-Auto-Tracker\relay.log" -ErrorAction SilentlyContinue
+          if ($p.ExitCode -ne 0) { Write-Error "self-test failed ($($p.ExitCode))"; exit 1 }
+          if (-not (Test-Path dist\tracker.lua)) { Write-Error "tracker.lua was not put next to the app"; exit 1 }
 
       - uses: actions/upload-artifact@v4
         with:
@@ -55,9 +64,9 @@ jobs:
         run: |
           mkdir -p out
           pack() { name=$1; shift; mkdir -p "$name"; cp -r "$@" "$name"/; zip -qr "out/$name.zip" "$name"; }
-          common="tracker.lua index.html images maps tracker.ico README.md RETROARCH.md"
-          pack PSIV-Auto-Tracker-Windows exe/PSIV-Auto-Tracker.exe $common
-          pack PSIV-Auto-Tracker-Linux   relay.py requirements.txt start_linux.sh $common
+          docs="tracker.lua README.md RETROARCH.md"
+          pack PSIV-Auto-Tracker-Windows exe/PSIV-Auto-Tracker.exe $docs
+          pack PSIV-Auto-Tracker-Linux   relay.py requirements.txt start_linux.sh index.html images maps tracker.ico $docs
           ls -la out
 
       - name: Publish the release
