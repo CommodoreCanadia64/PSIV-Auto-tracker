@@ -90,7 +90,8 @@ The tracker can start the randomizer for you and load each new seed by itself.
 - **Entrance rando:** use the Locations panel's text fields to note where warps and entrances lead.
 - **Maps:** the map buttons cycle through each map at a larger size, or keep them all grouped.
 - **Pins:** show how many chests each location has. Hover over one for a quick tooltip.
-- **Reset:** the RESET button clears all progress, on the dashboard and in the relay.
+- **Reset:** the RESET button clears all progress, on the dashboard and in the relay. The loaded seed stays, and its
+  objectives come back, still tracked.
 - **Rolling seeds:** **🎲 Roll** opens the randomizer. The first time, pick it: the randomizer's `.exe` on Windows; on
   Linux too: if you run it through Steam (Proton) as a non-Steam game, the tracker opens it through Steam; otherwise
   with Wine. **📁 Seed folder** is the folder it writes spoiler logs to: each new spoiler log loads by itself, just like

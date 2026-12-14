@@ -694,7 +694,7 @@ h3 { margin-top: 0; border-bottom: 1px solid var(--border); padding-bottom: 5px;
 
     <!-- SEED SELECT -->
     <input type="file" id="seed-upload" accept=".txt" style="display:none" onchange="loadSpoilerFile(this)">
-    <button class="tab-btn seed-btn" id="seed-select-btn" onclick="document.getElementById('seed-upload').click()">Seed Select</button>
+    <button class="tab-btn seed-btn" id="seed-select-btn" onclick="selectSeed()">Seed Select</button>
     <button class="tab-btn seed-btn" id="seed-roll-btn" onclick="rollSeed()" title="Open the randomizer to roll a new seed">🎲 Roll</button>
     <button class="tab-btn seed-btn" id="seed-folder-btn" onclick="pickSeedFolder()" title="The folder the randomizer writes spoiler logs to: each new one loads by itself">📁 Seed folder</button>
     <button class="tab-btn seed-btn" id="mdplus-btn" onclick="toggleMdplus()" title="Patch each new seed's ROM for MD+ (writes a separate '(MD+)' copy)">🎵 MD+: off</button>
@@ -755,6 +755,13 @@ function toggleWonderMode() {
 // ============================================================
 
 let spoilerData = JSON.parse(localStorage.getItem('ps4_spoiler')) || null;
+
+// v2.0.0 checked Reshel and Weapon Plant off as soon as their fight started, and saved it for good: drop those
+// once, so they come back from the game (beaten bosses are still read as beaten).
+if (!localStorage.getItem('psiv_kill_flags_v1')) {
+    ['Reshel_Cleared', 'WeaponPlant_Cleared'].forEach(k => localStorage.removeItem('persistent_' + k));
+    localStorage.setItem('psiv_kill_flags_v1', '1');
+}
 
 const OBJECTIVE_LOCATION_MAP = {
     "castle ruler":           { locId: "air_castle",         clearedKey: "AirCastleBasement_Cleared" },
@@ -921,6 +928,21 @@ function seedNote(msg) {
     el.style.display = '';
     clearTimeout(el._t);
     el._t = setTimeout(() => { el.style.display = 'none'; }, 6000);
+}
+
+// Seed Select: the tracker app's own file dialog (opens in the seed folder); the page's file chooser otherwise
+async function selectSeed() {
+    try {
+        const r = await (await fetch(appBase() + '/seeds/pick-spoiler', { method: 'POST' })).json();
+        if (r.can_pick) {
+            if (r.picked) {
+                loadSpoilerText(r.text);
+                seedNote(`Loaded seed ${spoilerData && spoilerData.seed ? spoilerData.seed : ''} from ${r.name}`);
+            } else if (r.error) seedNote(`Couldn't read that file: ${r.error}`);
+            return;
+        }
+    } catch (err) {}
+    document.getElementById('seed-upload').click();
 }
 
 const appBase = () => `http://${typeof getBridgeHost === 'function' ? getBridgeHost() : '127.0.0.1'}:8080`;
@@ -1740,7 +1762,7 @@ function saveLocations() {
 }
 
 async function resetTracker() {
-    if (!confirm("Reset tracker and unload the current seed?")) {
+    if (!confirm("Reset all progress? The loaded seed stays.")) {
         return;
     }
 
@@ -1761,13 +1783,10 @@ async function resetTracker() {
     clearedLocs = {};
     objState = {};
 
-    spoilerData = null;
-
     localStorage.removeItem('ps4_state');
     localStorage.removeItem('ps4_locations');
     localStorage.removeItem('ps4_cleared');
     localStorage.removeItem('ps4_objectives');
-    localStorage.removeItem('ps4_spoiler');
 
     Object.keys(localStorage).forEach(k => {
         if (k.startsWith('persistent_')) {
@@ -1786,14 +1805,9 @@ async function resetTracker() {
         objCont.classList.remove('ring-hunt-layout');
     }
 
-    const seedBtn = document.getElementById('seed-select-btn');
-
-    if (seedBtn) {
-        seedBtn.classList.remove('seed-loaded');
-    }
-
     document.querySelectorAll('.loc-input').forEach(i => i.value = '');
 
+    populateObjectivesFromSpoiler();      // the seed stays loaded: its objectives come back, unticked
     updateSeedDisplay();
     initObjectives();
     render();

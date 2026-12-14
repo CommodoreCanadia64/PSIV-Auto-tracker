@@ -1191,14 +1191,14 @@ def save_settings(**changes):
     return s
 
 
-def pick(kind):
+def pick(kind, directory="", file_types=()):
     """A file or folder dialog in the app window; None without a window or if cancelled."""
     if app_window is None:
         return None
     import webview
     dialog = webview.FOLDER_DIALOG if kind == "folder" else webview.OPEN_DIALOG
     try:
-        got = app_window.create_file_dialog(dialog)
+        got = app_window.create_file_dialog(dialog, directory=directory or "", file_types=tuple(file_types))
     except Exception as exc:
         print(f"[ SEEDS ] Dialog failed: {exc}")
         return None
@@ -1492,6 +1492,24 @@ def seeds_pick_randomizer():
     if path:
         save_settings(randomizer=path)
     return jsonify({"randomizer": load_settings().get("randomizer")})
+
+
+@app.route("/seeds/pick-spoiler", methods=["POST"])
+def seeds_pick_spoiler():
+    """Seed Select in the app window: its own file dialog, opening in the seed folder."""
+    if app_window is None:
+        return jsonify({"can_pick": False})
+    folder = load_settings().get("seed_folder") or ""
+    path = pick("file", folder if os.path.isdir(folder) else "", ("Spoiler logs (*.txt)", "All files (*.*)"))
+    if not path:
+        return jsonify({"can_pick": True, "picked": False})
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            text = f.read()
+    except OSError as exc:
+        return jsonify({"can_pick": True, "picked": False, "error": str(exc)})
+    print(f"[ SEEDS ] Seed Select: {os.path.basename(path)}")
+    return jsonify({"can_pick": True, "picked": True, "name": os.path.basename(path), "text": text})
 
 
 @app.route("/seeds/pick-folder", methods=["POST"])
