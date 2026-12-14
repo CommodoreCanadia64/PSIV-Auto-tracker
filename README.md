@@ -94,6 +94,10 @@ The tracker can start the randomizer for you and load each new seed by itself.
   Seed Select (seed, flags, objectives, bosses).
 - **MD+:** turn on **🎵 MD+** and each new seed's ROM is also patched for MD+ music, as a separate copy named
   `<seed> (MD+).md` next to it (the randomizer's ROM isn't changed). The patch comes with the tracker.
+- **Timer starts and stops itself:** starting a new game resets and starts the timer (loading a save doesn't), and
+  it stops the moment the final boss drops to 0 HP. You can still start, stop and reset it by hand.
+- **Bosses count when they die:** Reshel and Weapon Plant are checked off when their boss falls, not when the fight
+  starts. Bosses are randomized, so it goes by the fight, not by which enemy shows up.
 - **Timer hotkeys (Stream Deck, pedals, macro keys):** have the button run a command, so it works even while the
   emulator has focus:
   - start/stop: `curl -s http://127.0.0.1:8080/toggle`

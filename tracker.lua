@@ -5,6 +5,9 @@ local chest_flags_start = 0xFFF120
 local world_index_addr   = 0xFFF400 
 local inventory_start    = 0xFFF410
 local map_pointer_addr   = 0xFFECFA
+local enemy_id_addr      = 0xFF41F7   -- battle: the first enemy's ID (the final boss is 0x87)
+local enemy_hp_addr      = 0xFF420E   -- battle: the first enemy's HP, signed (goes below 0 on overkill)
+local enemy_max_addr     = 0xFF4210   -- battle: the first enemy's max HP
 
 
 local character_equip_slots = {
@@ -104,13 +107,18 @@ while true do
     local world = memory.read_u8(world_index_addr)
     local map_pointer = memory.read_u16_be(map_pointer_addr)
 
-    local out = string.format("%d,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%04X",
+    local enemy_id = memory.read_u8(enemy_id_addr)
+    local enemy_hp = memory.read_s16_be(enemy_hp_addr)
+    local enemy_max = memory.read_u16_be(enemy_max_addr)
+
+    local out = string.format("%d,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%04X",
         world,
         table.concat(q_flags, ","),
         table.concat(c_flags, ","),
         res.amber, res.hydro, res.digger, res.sword, res.aero, res.alsh, res.torch,
         res.wand, res.sapphire, res.plate, res.vahal, res.machine, res.mantle,
         res.p_ring, res.m_ring, res.d_ring, res.r_ring, res.a_ring, res.mahlay,
+        enemy_id, enemy_hp, enemy_max,
         map_pointer)
     send(out)
   end

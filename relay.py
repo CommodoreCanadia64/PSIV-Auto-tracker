@@ -61,6 +61,8 @@ ws_loop     = None
 
 remote_toggle_latch = False
 remote_reset_latch  = False
+auto_start_latch    = False    # a new game began: the dashboard resets and starts its timer
+auto_stop_latch     = False    # the final boss fell: the dashboard stops its timer
 
 last_sample_time    = 0.0
 last_lua_time       = 0.0     # when tracker.lua last sent a sample (BizHawk)
@@ -160,7 +162,7 @@ async def _broadcast(message):
 EMULATOR_TIMEOUT = 2.0  # Seconds without a RAM update = emulator disconnected
 
 def broadcast_state():
-    global remote_toggle_latch, remote_reset_latch
+    global remote_toggle_latch, remote_reset_latch, auto_start_latch, auto_stop_latch
     
     # Is a game sending samples (tracker.lua, or RetroArch's RAM)?
     emulator_active = (time.time() - last_sample_time) < EMULATOR_TIMEOUT if last_sample_time > 0 else False
@@ -169,8 +171,12 @@ def broadcast_state():
         payload = dict(game_data)
         payload["Remote_Toggle"] = remote_toggle_latch
         payload["Remote_Reset"]  = remote_reset_latch
+        payload["Auto_Start"]    = auto_start_latch
+        payload["Auto_Stop"]     = auto_stop_latch
         payload["Emulator_Connected"] = emulator_active  # <--- Added status flag
         remote_toggle_latch = False
+        auto_start_latch    = False
+        auto_stop_latch     = False
         remote_reset_latch  = False
         
     if ws_loop is None:
@@ -278,6 +284,70 @@ def run_ws_server():
 
 
 # -------------------------------------------------------------- sample path
+# ------------------------------------------------------------ boss kills and the timer
+# The game sets a boss's event flag when its fight STARTS (losing is a game over, so it needs no other flag), and
+# bosses are randomized. So a boss counts as beaten when, after its flag turned on, the enemy in that fight drops
+# to 0 HP or below (overkill makes it negative). tracker.lua and the RetroArch reader send the first enemy's ID and
+# signed HP and its max HP as the last three numbers before the map pointer. A kill only counts when the ID and max HP
+# are the same in both readings, so a battle wiping the last one's leftovers doesn't look like a kill.
+FINAL_BOSS_ID = 0x87             # always the same boss in the randomizer; its HP varies, so it isn't checked
+KILL_BOSSES = {                  # cleared key: (parts index, mask) of the flag that turns on as the fight starts
+    "Reshel_Cleared":      (18, 0x10),
+    "WeaponPlant_Cleared": (19, 0x20),
+}
+NEW_GAME_MAX_BITS = 30           # a new game sets about 20 event-flag bits; any loaded save has far more
+
+boss_state   = {}                # key -> "off" (flag seen off), "armed" (fight on), "beaten"
+last_enemy   = None              # (id, hp, max hp) in the last reading
+last_flag_bits = None
+
+
+def watch_battle(parts):
+    """Runs on every sample, before the settle delay, so kills and the start are caught as they happen."""
+    global last_enemy, last_flag_bits, auto_start_latch, auto_stop_latch
+    tell = False
+
+    # New game: the event flags go from empty (title, reset) or a played game to a fresh game's handful
+    bits = sum(bin(b).count("1") for b in parts[1:102])
+    fresh = 0 < bits <= NEW_GAME_MAX_BITS
+    if fresh and last_flag_bits is not None and not (0 < last_flag_bits <= NEW_GAME_MAX_BITS):
+        print("\n[ TIMER ] New game: timer started")
+        auto_start_latch = True
+        last_enemy = None
+        boss_state.clear()
+        tell = True
+    last_flag_bits = bits
+
+    killed = None
+    if len(parts) >= MIN_TOKENS + 2:          # tracker.lua / reader new enough to send the enemy
+        enemy = parts[-3], parts[-2] - 65536 if parts[-2] > 32767 else parts[-2], parts[-1]
+        if last_enemy is not None:
+            (was_id, was_hp, was_max), (enemy_id, hp, max_hp) = last_enemy, enemy
+            if enemy_id == was_id and max_hp == was_max > 0 and was_hp > 0 and hp <= 0:
+                killed = enemy_id
+        last_enemy = enemy
+
+    for key, (index, mask) in KILL_BOSSES.items():
+        on = (parts[index] & mask) != 0
+        state = boss_state.get(key)
+        if not on:
+            boss_state[key] = "off"
+        elif state is None:
+            boss_state[key] = "beaten"        # already on when we started watching: a save past that boss
+        elif state == "off":
+            boss_state[key] = "armed"
+            print(f"\n[ BOSS ] {key[:-8]} fight started")
+        elif state == "armed" and killed is not None:
+            boss_state[key] = "beaten"
+            print(f"\n[ BOSS ] {key[:-8]} beaten")
+
+    if killed == FINAL_BOSS_ID:
+        print("\n[ TIMER ] Final boss beaten: timer stopped")
+        auto_stop_latch = True
+        tell = True
+    return tell
+
+
 def handle_sample(line):
     global last_sample_time, memory_stable_since, last_seen_parts, reset_armed
 
@@ -293,6 +363,9 @@ def handle_sample(line):
 
     last_sample_time = time.time()
     reset_armed = True
+
+    if watch_battle(parts):
+        broadcast_state()
 
     # Cold-start / post-reset warmup period
     if time.time() < warmup_until:
@@ -362,7 +435,7 @@ def handle_sample(line):
     changed |= set_flag("ClimateControl_Chest_69", (parts[115] & 0x40) != 0)  
     changed |= set_flag("ClimateControl_Chest_6A", (parts[115] & 0x20) != 0) 
     
-    changed |= set_flag("Reshel_Cleared", (parts[18] & 0x10) != 0)
+    changed |= set_flag("Reshel_Cleared", boss_state.get("Reshel_Cleared") == "beaten")
     changed |= set_flag("GaruberkTower_Cleared", (parts[21] & 0x40) != 0)
     changed |= set_flag("GaruberkTower_Chest_10", (parts[104] & 0x80) != 0)  
     changed |= set_flag("GaruberkTower_Chest_11", (parts[104] & 0x40) != 0)  
@@ -479,7 +552,9 @@ def handle_sample(line):
     changed |= set_flag("GumbiousTemple_Chest_71", (parts[116] & 0x40) != 0)  
     changed |= set_flag("GumbiousTemple_Chest_72", (parts[116] & 0x20) != 0) 
     
-    changed |= set_flag("WeaponPlant_Cleared", (parts[116] & 0x04) != 0)
+    # the old flag (parts[116] & 0x04) turns on some time after the fight, so it still counts
+    changed |= set_flag("WeaponPlant_Cleared", boss_state.get("WeaponPlant_Cleared") == "beaten"
+                        or (parts[116] & 0x04) != 0)
     changed |= set_flag("WeaponPlant_Chest_74", (parts[116] & 0x08) != 0)  
     changed |= set_flag("WeaponPlant_Chest_76", (parts[116] & 0x02) != 0)  
     changed |= set_flag("WeaponPlant_Chest_77", (parts[116] & 0x01) != 0) 
@@ -548,6 +623,9 @@ CHEST_FLAGS_START = 0xFFF120     # 32 bytes
 WORLD_INDEX_ADDR  = 0xFFF400
 INVENTORY_START   = 0xFFF410     # 40 bytes
 MAP_POINTER_ADDR  = 0xFFECFA     # u16 big-endian
+ENEMY_ID_ADDR     = 0xFF41F7     # battle: first enemy's ID
+ENEMY_HP_ADDR     = 0xFF420E     # battle: first enemy's HP, s16 big-endian
+ENEMY_MAX_ADDR    = 0xFF4210     # battle: first enemy's max HP, u16 big-endian
 
 # Copied exactly from tracker.lua, including its entries for Hahn, Gryz and
 # Demi that break the pattern (see the notes file).
@@ -707,7 +785,13 @@ def build_sample_line(ra):
     ptr = ra.read(MAP_POINTER_ADDR, 2)
     map_pointer = (ptr[0] << 8) | ptr[1]
 
-    fields = [world] + q_flags + c_flags + [res[n] for n in ITEM_ORDER]
+    enemy = ra.read(ENEMY_ID_ADDR, ENEMY_MAX_ADDR + 2 - ENEMY_ID_ADDR)
+    hp_at = ENEMY_HP_ADDR - ENEMY_ID_ADDR
+    enemy_id = enemy[0]
+    enemy_hp = int.from_bytes(bytes(enemy[hp_at:hp_at + 2]), "big", signed=True)
+    enemy_max = int.from_bytes(bytes(enemy[-2:]), "big")
+
+    fields = [world] + q_flags + c_flags + [res[n] for n in ITEM_ORDER] + [enemy_id, enemy_hp, enemy_max]
     return ",".join(str(v) for v in fields) + f",{map_pointer:04X}"
 
 
@@ -882,12 +966,16 @@ def check_page():
 
 @app.route("/data", methods=["GET"])
 def get_data():
-    global remote_toggle_latch, remote_reset_latch
+    global remote_toggle_latch, remote_reset_latch, auto_start_latch, auto_stop_latch
     with data_lock:
         payload = dict(game_data)
         payload["Remote_Toggle"] = remote_toggle_latch
         payload["Remote_Reset"]  = remote_reset_latch
+        payload["Auto_Start"]    = auto_start_latch
+        payload["Auto_Stop"]     = auto_stop_latch
         remote_toggle_latch = False
+        auto_start_latch    = False
+        auto_stop_latch     = False
         remote_reset_latch  = False
     return jsonify(payload)
 

@@ -1529,10 +1529,12 @@ function scheduleReconnect() {
 function applyGameData(newData) {
     if (newData['Remote_Toggle'] === true) toggleTimer();
     if (newData['Remote_Reset'] === true) resetTimer();
+    if (newData['Auto_Start'] === true) { resetTimer(); toggleTimer(); }    // a new game began
+    if (newData['Auto_Stop'] === true && isRunning) toggleTimer();           // the final boss fell
 
     let changed = false;
     for (const key in newData) {
-        if (key === 'Remote_Toggle' || key === 'Remote_Reset') continue;
+        if (key === 'Remote_Toggle' || key === 'Remote_Reset' || key === 'Auto_Start' || key === 'Auto_Stop') continue;
         if (localStorage.getItem('persistent_' + key) === 'true') newData[key] = true;
         if (newData[key] === true) localStorage.setItem('persistent_' + key, 'true');
         if (state[key] !== newData[key]) {

@@ -1,5 +1,14 @@
 Auto-tracker for the Phantasy Star IV "Profound Distortion" randomizer, for BizHawk or RetroArch.
 
+## New in the next version
+
+- **Timer starts and stops itself.** Starting a new game resets and starts the timer (loading a save doesn't); it
+  stops the moment the final boss drops to 0 HP, overkill included.
+- **Reshel and Weapon Plant are checked off when their boss dies**, not as soon as the fight starts. Works with
+  randomized bosses.
+- **Update `tracker.lua` in BizHawk** (the app puts the new one next to itself): it now also sends the battle's
+  enemy. RetroArch needs nothing.
+
 ## New in v2.0.0
 
 ### A real app
