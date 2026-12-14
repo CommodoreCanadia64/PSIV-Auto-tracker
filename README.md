@@ -104,11 +104,11 @@ The tracker can start the randomizer for you and load each new seed by itself.
   starts. Bosses are randomized, so it goes by the fight, not by which enemy shows up.
 - **Follows your save:** the tracker shows what the loaded save has done. Load an older save and what it hasn't
   done unchecks; load a later one and it comes back (a save past Reshel or Weapon Plant counts their boss beaten
-  after about 30 seconds). Disconnected or at the title screen, the last state stays. Pins and objectives you
+  as it loads). Disconnected or at the title screen, the last state stays. Pins and objectives you
   ticked by hand stay ticked. Re-entrance towns are checked when you walk in and stay checked until RESET.
-- **Weapon Plant's two-part pin:** its boss and its chests are tracked apart. Boss beaten: the inside of the pin goes
-  grey with a green ring left around it and the chest count in the middle. All 4 chests open (the key item chest
-  included): the whole pin goes grey.
+- **Weapon Plant's two-part pin:** its boss and its key item chest are tracked apart. Boss beaten: the inside of the
+  pin goes grey with a green ring left around it. Key item chest grabbed: the whole pin goes grey. The number in the
+  middle counts the chests left.
 - **Timer hotkeys (Stream Deck, pedals, macro keys):** have the button run a command, so it works even while the
   emulator has focus:
   - start/stop: `curl -s http://127.0.0.1:8080/toggle`

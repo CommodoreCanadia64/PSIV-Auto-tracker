@@ -1081,7 +1081,8 @@ function syncLinkedObjectives() {
 
         // Follows the game both ways; one ticked by hand stays ticked
         const isCleared = state[obj.clearedKey] === true;
-        if (isCleared && obj.active && obj.autoTicked === undefined) obj.autoTicked = true;   // ticked by older versions
+        // ticked by older versions (which never unticked): from now on they follow the game too
+        if (obj.active && obj.autoTicked === undefined) { obj.autoTicked = true; changed = true; }
         if (isCleared && !obj.active) {
             obj.active = true;
             obj.autoTicked = true;
@@ -1131,8 +1132,9 @@ const locationChestRegistry = {
     "space": ["Space_Chest_0D", "Space_Chest_A1", "Space_Chest_A2", "Space_Chest_A3", "Space_Chest_A5"]
 };
 
-// Pins whose boss is tracked apart from their chests (the boss's key is in autoClearMapping, not the chest list)
-const TWO_ZONE_PINS = ["weapon"];
+// Two-zone pins: the boss (its key in autoClearMapping) greys the inside and leaves a green ring; the key item chest
+// greys the whole pin. The number still counts the chests left.
+const TWO_ZONE_PINS = { "weapon": "WeaponPlant_Chest_75" };
 
 function initResizeHandles() {
     document.querySelectorAll('.panel').forEach(panel => {
@@ -1411,10 +1413,9 @@ function switchMap(target, btn) {
             };
             const autoKey = autoClearMapping[l.id];
             const isAutoCleared = autoKey ? (state[autoKey] === true) : false;
-            // Two-zone pins: the boss only greys the inside; the pin is done when every chest is open
-            const twoZone = TWO_ZONE_PINS.includes(l.id);
-            const chestsAllOpen = twoZone && (locationChestRegistry[l.id] || []).every(k => state[k] === true);
-            const isCleared = clearedLocs[l.id] || (twoZone ? chestsAllOpen : isAutoCleared);
+            // Two-zone pins: the boss only greys the inside; the key item chest greys it all
+            const twoZone = l.id in TWO_ZONE_PINS;
+            const isCleared = clearedLocs[l.id] || (twoZone ? state[TWO_ZONE_PINS[l.id]] === true : isAutoCleared);
             const isAccessible = checkLogic(l);
             const isRetrance = l.isRetrance === true;
 

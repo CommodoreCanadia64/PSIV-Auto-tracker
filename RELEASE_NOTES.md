@@ -11,10 +11,12 @@ Auto-tracker for the Phantasy Star IV "Profound Distortion" randomizer, for BizH
   sitting at the title screen keeps what was shown. Re-entrance towns are the exception: they're checked when you
   walk in and stay checked until RESET (re-entrance mode turns on every Ryuka point from the start, so the save
   can't say where you've been).
-- **A save past Reshel or Weapon Plant counts their boss as beaten** about 30 seconds after loading it.
+- **A save past Reshel or Weapon Plant counts their boss as beaten** as soon as it loads (beta4 could miss it, so
+  Reshel showed unbeaten). Objectives ticked by older versions now untick when the save says so (beta4 kept a stale
+  Weapon Plant tick). http://127.0.0.1:8080/bosses shows what the tracker reads for both bosses.
 - **Weapon Plant pin has two parts.** Beating its boss checks off the objective and greys the inside of the pin,
-  leaving a green ring with the chests left in the middle; the pin goes fully grey once all 4 chests are open,
-  the key item chest included (it used to count as the boss).
+  leaving a green ring; grabbing the key item chest greys the whole pin. The number counts the chests left either
+  way (the key item chest is one of the 4; it used to count as the boss).
 - **Re-entrance towns grey out again when you visit them** (beta1 and beta2 stopped seeing visits: the battle
   numbers they added kept the tracker from settling in towns).
 - **RESET keeps the seed.** It clears your progress, and the seed's objectives come back, still tracked.

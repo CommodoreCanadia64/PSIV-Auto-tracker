@@ -70,6 +70,7 @@ memory_stable_since = None
 last_seen_parts     = []
 last_triggered_event = "None"
 reset_armed         = True
+last_map_pointer    = ""      # the map you're on, as the game reports it (for /status)
 game_read           = False   # flags below were read from a game since the last start/reset (the page mirrors them)
 warmup_until        = 0.0
 
@@ -302,15 +303,18 @@ KILL_BOSSES = {                  # cleared key: (parts index, mask) of the flag 
 NEW_GAME_MAX_BITS = 30           # a new game sets about 20 event-flag bits; any loaded save has far more
 
 boss_state   = {}                # key -> "off" (flag seen off), "armed" (fight on), "beaten"
-boss_armed   = {}                # key -> (time the flag turned on, the enemy then, a new battle seen since)
-LOAD_WINDOW  = 30.0              # flag on but no new battle within this long: a save past the boss was loaded
+LOAD_SECONDS = 5.0               # this long after the title screen (no flags), flags turning on are a save loading
+last_title   = 0.0               # when the game last had no event flags at all (title screen, reset)
+last_flags   = None              # the event flags in the last reading
+fresh_enemy  = None              # (id, max hp, time) of the last enemy that showed up at full HP: a battle starting
+boss_fight   = {}                # key -> time its fight started (the flag turned on)
 last_enemy   = None              # (id, hp, max hp) in the last reading
 last_flag_bits = None
 
 
 def watch_battle(parts):
     """Runs on every sample, before the settle delay, so kills and the start are caught as they happen."""
-    global last_enemy, last_flag_bits, auto_start_latch, auto_stop_latch
+    global last_enemy, last_flag_bits, auto_start_latch, auto_stop_latch, last_title, last_flags, fresh_enemy
     tell = False
 
     # New game: the event flags go from empty (title, reset) or a played game to a fresh game's handful
@@ -324,6 +328,15 @@ def watch_battle(parts):
         tell = True
     last_flag_bits = bits
 
+    # A save can't be made mid-fight, so a boss flag that turns on as a save loads means that boss is beaten. A load is:
+    # just after the title screen, the tracker's first reading, or many flags changing at once (a savestate).
+    flags = parts[1:102]
+    if bits == 0:
+        last_title = time.time()
+    jumped = last_flags is None or sum(bin(a ^ b).count("1") for a, b in zip(flags, last_flags)) > 4
+    loading = jumped or time.time() - last_title < LOAD_SECONDS
+    last_flags = flags
+
     killed = None
     if len(parts) >= MIN_TOKENS + 2:          # tracker.lua / reader new enough to send the enemy
         enemy = parts[-3], parts[-2] - 65536 if parts[-2] > 32767 else parts[-2], parts[-1]
@@ -331,33 +344,37 @@ def watch_battle(parts):
             (was_id, was_hp, was_max), (enemy_id, hp, max_hp) = last_enemy, enemy
             if enemy_id == was_id and max_hp == was_max > 0 and was_hp > 0 and hp <= 0:
                 killed = enemy_id
+            elif enemy != last_enemy and max_hp > 0 and hp == max_hp:
+                fresh_enemy = (enemy_id, max_hp, time.time())
         last_enemy = enemy
+
+    def boss_killed(key):
+        """A kill counts for a boss only if that enemy showed up at full HP as its fight began. Battle start zeroes
+        the last enemy's HP before the new one is written, which looks like a kill of the old one."""
+        if killed is None or fresh_enemy is None:
+            return False
+        fid, fmax, when = fresh_enemy
+        return fid == killed and fmax == last_enemy[2] and when >= boss_fight.get(key, 0) - 3.0
 
     for key, (index, mask) in KILL_BOSSES.items():
         on = (parts[index] & mask) != 0
         state = boss_state.get(key)
         if not on:
+            if state != "off" and state is not None:
+                print(f"\n[ BOSS ] {key[:-8]}: flag off (an earlier save, or the fight was lost)")
             boss_state[key] = "off"
-        elif state is None:
-            boss_state[key] = "beaten"        # already on when we started watching: a save past that boss
+        elif state == "beaten":
+            pass
+        elif state is None or (state == "off" and loading):
+            boss_state[key] = "beaten"
+            print(f"\n[ BOSS ] {key[:-8]}: beaten in the loaded save")
         elif state == "off":
-            # Either the fight began, or a save made after the boss was loaded over one made before it. A save
-            # can't be made mid-fight, so if no new battle shows up soon, it was a load and the boss is beaten.
             boss_state[key] = "armed"
-            boss_armed[key] = (time.time(), last_enemy, False)
-            print(f"\n[ BOSS ] {key[:-8]} flag on: fight started, or a later save loaded")
-        elif state == "armed":
-            since, enemy_then, fought = boss_armed.get(key, (time.time(), None, False))
-            if not fought and last_enemy and last_enemy != enemy_then and last_enemy[2] > 0 \
-                    and last_enemy[1] == last_enemy[2]:
-                fought = True                  # a fresh enemy at full HP: it's the fight
-                boss_armed[key] = (since, enemy_then, True)
-            if killed is not None:
-                boss_state[key] = "beaten"
-                print(f"\n[ BOSS ] {key[:-8]} beaten")
-            elif not fought and time.time() - since > LOAD_WINDOW:
-                boss_state[key] = "beaten"
-                print(f"\n[ BOSS ] {key[:-8]}: no fight followed, a save past it was loaded")
+            boss_fight[key] = time.time()
+            print(f"\n[ BOSS ] {key[:-8]} fight started")
+        elif state == "armed" and boss_killed(key):
+            boss_state[key] = "beaten"
+            print(f"\n[ BOSS ] {key[:-8]} beaten")
 
     if killed == FINAL_BOSS_ID:
         print("\n[ TIMER ] Final boss beaten: timer stopped")
@@ -374,6 +391,8 @@ def handle_sample(line):
         return
 
     map_pointer_hex = raw[-1].strip().upper()
+    global last_map_pointer
+    last_map_pointer = map_pointer_hex
     try:
         parts = [int(x) for x in raw[:-1]]
     except ValueError:
@@ -990,6 +1009,26 @@ def check_page():
     with contextlib.redirect_stdout(buf):
         run_check()
     return buf.getvalue(), 200, {"Content-Type": "text/plain; charset=utf-8"}
+
+
+@app.route("/bosses")
+@app.route("/status")
+def bosses_page():
+    """What the relay reads, for troubleshooting: http://127.0.0.1:8080/status"""
+    flags = last_flags or []
+    now = time.time()
+    town = REENTRANCE_MAP_POINTERS.get(last_map_pointer, "not a re-entrance town")
+    stable = f"{now - memory_stable_since:.1f} s" if memory_stable_since else "not yet"
+    lines = [f"map {last_map_pointer or '?'} ({town})  memory unchanged for {stable}  "
+             f"last sample {now - last_sample_time:.1f} s ago" if last_sample_time else "no samples yet",
+             "towns: " + (", ".join(k[:-8] for k in REENTRANCE_MAP_POINTERS.values() if game_data.get(k)) or "none"),
+             ""]
+    for key, (index, mask) in KILL_BOSSES.items():
+        on = len(flags) >= index and (flags[index - 1] & mask) != 0
+        lines.append(f"{key[:-8]:12s} flag 0x{0xFFF100 + index - 1:06X}&0x{mask:02X} {'on ' if on else 'off'}  "
+                     f"state {boss_state.get(key)}  cleared {game_data.get(key)}")
+    lines.append(f"enemy {last_enemy}  game read {game_read}")
+    return "\n".join(lines) + "\n", 200, {"Content-Type": "text/plain; charset=utf-8"}
 
 
 @app.route("/data", methods=["GET"])
