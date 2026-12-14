@@ -368,6 +368,7 @@ body {
 .retrace-only { display: none !important; }
 body.show-retrace .retrace-only { display: block !important; }
 body.show-retrace div.retrace-only.loc-container { display: flex !important; }
+body.show-retrace .map-pin.retrace-only { display: flex !important; }   /* pins centre their number like the others */
 .retrace-active { background: #7b1fa2 !important; border-color: #e040fb !important; box-shadow: 0 0 10px #7b1fa2; }
 
 .map-pin {
@@ -1163,7 +1164,7 @@ const SWAP_PINS = {     // spoiler name -> pin
     'krup': 'retrace-krup', 'meese': 'retrace-meese', 'mile': 'mile', 'molcum': 'molcum', 'monsen': 'monsen',
     'nalya': 'retrace-nalya', 'piata': 'piata', 'raja temple': 'retrace-raja', 'reshel': 'reshel',
     'ryuon': 'retrace-ryuon', 'termi': 'retrace-termi', 'tonoe': 'tonoe', 'torinco': 'retrace-torinco',
-    'tyler': 'hanger', 'uzo': 'retrace-uzo', 'zema': 'bio', 'zosa': 'retrace-zosa',
+    'tyler': 'hanger', 'uzo': 'retrace-uzo', 'zema': 'birth', 'zosa': 'retrace-zosa',
     'anger tower': 'anger', 'climate center': 'climate', 'courage tower': 'courage', 'garuberk tower': 'garuberk',
     'soldiers island': 'soldiers', 'zio fort': 'ziofort', 'ladea tower': 'ladea', 'myst vale': 'myst',
     'plate system': 'plate', 'rappy cave': 'rappy', 'strength tower': 'strength', 'vahal fort': 'vahal',
@@ -1416,7 +1417,7 @@ function render() {
         const container = document.createElement('div');
         const autoClearMapping = AUTO_CLEAR;
         const src = swapDest(loc.id);
-        const autoKey = (src === loc.id || placeSeen(src)) ? autoClearMapping[src] : null;
+        const autoKey = (!isSwapEntrance(loc.id) || placeSeen(src)) ? autoClearMapping[src] : null;
         // Shuffled entrances: once you've been where this entrance leads, its note says so (an empty note only)
         if (isSwapEntrance(loc.id) && !locState[loc.id] && placeSeen(src)) {
             const name = Object.keys(SWAP_PINS).find(n => SWAP_PINS[n] === loc.id);
@@ -1463,7 +1464,7 @@ function switchMap(target, btn) {
             const autoClearMapping = AUTO_CLEAR;
             const src = swapDest(l.id);                     // the place this entrance leads to
             const srcLoc = locationsData.find(x => x.id === src) || l;
-            const swapped = src !== l.id;
+            const swapped = isSwapEntrance(l.id);           // in the shuffle, even if it leads to itself
             const seen = !swapped || placeSeen(src);
             const autoKey = seen ? autoClearMapping[src] : null;
             const isAutoCleared = autoKey ? (state[autoKey] === true) : false;
