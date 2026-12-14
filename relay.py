@@ -78,6 +78,13 @@ last_map_pointer    = ""      # the map you're on, as the game reports it (for /
 last_map_index      = None    # the game's map number (Field_Map_Index), when tracker.lua sends it
 last_ending         = None     # was the last reading in the ending? (None: unknown yet)
 final_kills         = None     # tracker.lua's count of final boss deaths (None: not sent)
+# For streams: where you are, the party, and run stats. Sent to the page beside the game's flags, not as flags.
+GAME_MODE_BATTLE    = 0x14     # Game_Mode_Index in a battle (GameMode_Battle)
+last_game_mode      = None
+current_place       = ""       # the <Place>_Entered flag of the map you're standing in ("" outside / unknown)
+party_info          = []       # [{id, lv, hp, max, down}] from the game's party slots; [] before a game is read
+run_battles = run_wipes = run_resets = 0   # counters since the relay started (the page keeps per-run totals)
+wiped_this_battle   = False
 last_final_kills    = None     # the count at the reading before
 game_read           = False   # flags below were read from a game since the last start/reset (the page mirrors them)
 warmup_until        = 0.0
@@ -218,6 +225,9 @@ def broadcast_state():
         payload["Auto_Start"]    = auto_start_latch
         payload["Auto_Stop"]     = auto_stop_latch
         payload["Auto_Stop_Ago"] = round(auto_stop_ago, 2) if auto_stop_latch else 0
+        payload["Here"]          = current_place
+        payload["Party"]         = party_info
+        payload["Run_Counts"]    = [run_battles, run_wipes, run_resets]
         payload["Emulator_Connected"] = emulator_active  # <--- Added status flag
         payload["Game_Read"] = game_read                 # the flags are the game's: the page mirrors them
         remote_toggle_latch = False
@@ -450,6 +460,45 @@ def watch_battle(parts):
     return tell
 
 
+CHAR_NAMES = ["Chaz", "Alys", "Hahn", "Rune", "Gryz", "Rika", "Demi", "Wren", "Raja", "Kyra", "Seth"]
+
+
+def stream_info(parts, game_mode, party):
+    """Where you are, the party and run stats; True when the page should hear about a change."""
+    global last_game_mode, current_place, party_info, run_battles, run_wipes, run_resets, wiped_this_battle
+    in_game = any(parts[1:102])
+    place = MAP_INDEX_TO_PLACE.get(last_map_index, "") if in_game else ""
+    members = []
+    if in_game:
+        for m in filter(None, party.split("/")):
+            try:
+                cid, lv, hp, mx, status, *tp = (int(x) for x in m.split("."))
+            except ValueError:
+                continue
+            tp, tpmax = (tp + [0, 0])[:2]               # TP: from tracker.lua / the reader since beta9
+            if 0 <= cid < len(CHAR_NAMES):
+                # the game's own test for "can't fight": dead (bit 2) or turned to stone (bit 6)
+                members.append({"name": CHAR_NAMES[cid], "lv": lv, "hp": hp, "max": mx, "tp": tp, "tpmax": tpmax,
+                                "down": bool(status & 0x44)})
+    changed = place != current_place or (members and members != party_info)
+    current_place = place
+    if members:
+        party_info = members                    # kept while the game isn't sending one (title screen)
+    if game_mode is not None:
+        if game_mode == GAME_MODE_BATTLE and last_game_mode != GAME_MODE_BATTLE and last_game_mode is not None:
+            run_battles += 1; wiped_this_battle = False; changed = True
+        if game_mode == GAME_MODE_BATTLE and members and all(m["down"] for m in members) and not wiped_this_battle:
+            run_wipes += 1; wiped_this_battle = True; changed = True
+        last_game_mode = game_mode
+    if not in_game and last_flags_in_game[0]:
+        run_resets += 1; changed = True          # back to the title screen (a reset, or quitting to load)
+    last_flags_in_game[0] = in_game
+    return changed
+
+
+last_flags_in_game = [False]
+
+
 def handle_sample(line):
     global last_sample_time, memory_stable_since, last_seen_parts, reset_armed, game_read
 
@@ -466,8 +515,10 @@ def handle_sample(line):
         last_map_index = int(extra[0], 16) if len(extra) > 0 else None
         last_event_index = int(extra[1], 16) if len(extra) > 1 else None
         final_kills = int(extra[2]) if len(extra) > 2 else None
+        game_mode = int(extra[3], 16) if len(extra) > 3 else None
     except ValueError:
-        last_map_index = last_event_index = final_kills = None
+        last_map_index = last_event_index = final_kills = game_mode = None
+    party = extra[4] if len(extra) > 4 else ""
     try:
         parts = [int(x) for x in raw[:-1]]
     except ValueError:
@@ -477,6 +528,8 @@ def handle_sample(line):
     reset_armed = True
 
     if watch_battle(parts):
+        broadcast_state()
+    if stream_info(parts, game_mode, party):
         broadcast_state()
 
     # Cold-start / post-reset warmup period
@@ -750,6 +803,9 @@ INVENTORY_START   = 0xFFF410     # 40 bytes
 MAP_POINTER_ADDR  = 0xFFECFA     # u16 big-endian
 MAP_INDEX_ADDR    = 0xFFEC28     # u16 big-endian: Field_Map_Index, the game's map number
 EVENT_INDEX_ADDR  = 0xFFECA8     # u16 big-endian: Event_Index ($8021 = the ending)
+GAME_MODE_ADDR    = 0xFFEF00     # u16 big-endian: Game_Mode_Index ($14 = battle)
+PARTY_SLOTS_ADDR  = 0xFFF40A     # 5 character IDs, $FF = empty
+CHAR_STATS_ADDR   = 0xFFF500     # $80 bytes per character ID
 ENEMY_ID_ADDR     = 0xFF41F7     # battle: first enemy's ID
 ENEMY_HP_ADDR     = 0xFF420E     # battle: first enemy's HP, s16 big-endian
 ENEMY_MAX_ADDR    = 0xFF4210     # battle: first enemy's max HP, u16 big-endian
@@ -943,6 +999,18 @@ def build_sample_line(ra):
     map_index = (idx[0] << 8) | idx[1]
     ev = ra.read(EVENT_INDEX_ADDR, 2)
     event_index = (ev[0] << 8) | ev[1]
+    gm = ra.read(GAME_MODE_ADDR, 2)
+    game_mode = (gm[0] << 8) | gm[1]
+
+    def u16(addr):
+        return (u8(addr) << 8) | u8(addr + 1)
+    party = []
+    for i in range(5):
+        cid = u8(PARTY_SLOTS_ADDR + i)
+        if cid < 0x80:
+            base = CHAR_STATS_ADDR + cid * 0x80
+            party.append(f"{cid}.{u16(base + 8)}.{u16(base + 0xE)}.{u16(base + 0x10)}.{u8(base + 0x16)}"
+                         f".{u16(base + 0x12)}.{u16(base + 0x14)}")
 
     enemy = ra.read(ENEMY_ID_ADDR, ENEMY_MAX_ADDR + 2 - ENEMY_ID_ADDR)
     hp_at = ENEMY_HP_ADDR - ENEMY_ID_ADDR
@@ -952,7 +1020,7 @@ def build_sample_line(ra):
     ra_boss_update(enemy_id, enemy_hp)
 
     fields = [world] + q_flags + c_flags + [res[n] for n in ITEM_ORDER] + [enemy_id, enemy_hp, enemy_max]
-    return ",".join(str(v) for v in fields) + f",{map_pointer:04X}:{map_index:04X}:{event_index:04X}:{ra_final_kills}"
+    return ",".join(str(v) for v in fields) + f",{map_pointer:04X}:{map_index:04X}:{event_index:04X}:{ra_final_kills}:{game_mode:02X}:{'/'.join(party)}"
 
 
 def sample_file_watcher():
@@ -1167,6 +1235,9 @@ def get_data():
         payload["Auto_Start"]    = auto_start_latch
         payload["Auto_Stop"]     = auto_stop_latch
         payload["Auto_Stop_Ago"] = round(auto_stop_ago, 2) if auto_stop_latch else 0
+        payload["Here"]          = current_place
+        payload["Party"]         = party_info
+        payload["Run_Counts"]    = [run_battles, run_wipes, run_resets]
         remote_toggle_latch = False
         auto_start_latch    = False
         auto_stop_latch     = False

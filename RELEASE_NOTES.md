@@ -2,6 +2,18 @@ Auto-tracker for the Phantasy Star IV "Profound Distortion" randomizer, for BizH
 
 ## New in v2.1.0 (beta)
 
+### New in beta9 (for streams)
+- **Party panel**, at the top of the right-hand column: each member's name, level, HP and TP bars, read from the
+  game. HP under 30% turns orange; a knocked-out member is greyed out and struck through. It appears once the tracker
+  reads a running game, never from the spoiler log; RESET hides it again.
+- **Run stats** under the party: battles fought, wipes (the whole party down in a battle) and resets (back to the
+  title screen). They start from zero when a new game starts the timer, and survive closing the app.
+- **"You are here":** a pulsing white ring on the pin you're standing at, read from the game's map number. On a
+  shuffled seed it rings the entrance you came in through; in Nurvus it rings the Zio's Fort pin.
+- Item icons and objective text are a little smaller so the column fits the default window.
+- **Update `tracker.lua` in BizHawk** again (reload it in the Lua Console): it now also sends the party and the game's
+  mode. An older one still works, without these.
+
 ### New in beta8
 - **The Locations panel is gone; badges on the map instead.** In Retrance Mode a badge beside each pin says where
   that entrance really leads, once you've been there. Badges never cover each other or other pins: in crowded spots

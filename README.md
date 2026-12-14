@@ -89,6 +89,11 @@ The tracker can start the randomizer for you and load each new seed by itself.
   column's left edge to make it wider or narrower (it's remembered).
 - **Maps:** the map buttons cycle through each map at a larger size, or keep them all grouped.
 - **Pins:** show how many chests each location has. Hover over one for a quick tooltip.
+- **Party and run stats** (for streams): the top of the right-hand column shows your party from the game (name,
+  level, HP and TP bars; greyed when knocked out) and the run's battles, wipes and resets. It appears once a game is
+  running, not when a spoiler log loads.
+- **"You are here":** a pulsing white ring marks the pin you're standing at (on a shuffled seed, the entrance you
+  came in through).
 - **Zio's Fort and Nurvus share one pin**, split in two: the left half is Zio's Fort, the right half (`N5`) is Nurvus,
   which you reach from inside Zio's Fort. Each half has its own chest count, its own colour (Nurvus stays red until you
   have the Psycho Wand) and its own click.

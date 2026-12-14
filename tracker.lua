@@ -7,6 +7,9 @@ local inventory_start    = 0xFFF410
 local map_pointer_addr   = 0xFFECFA
 local map_index_addr     = 0xFFEC28   -- Field_Map_Index: the game's map number (which town, house or dungeon floor)
 local event_index_addr   = 0xFFECA8   -- Event_Index: $8021 once the ending runs (stops the timer)
+local game_mode_addr     = 0xFFEF00   -- Game_Mode_Index: $14 = in a battle (run stats)
+local party_slots_addr   = 0xFFF40A   -- Current_Party_Slots: 5 character IDs, $FF = empty
+local char_stats_addr    = 0xFFF500   -- Character_Stats: $80 bytes per character ID
 local enemy_id_addr      = 0xFF41F7   -- battle: the first enemy's ID (the final boss is 0x87)
 local enemy_hp_addr      = 0xFF420E   -- battle: the first enemy's HP, signed (goes below 0 on overkill)
 local enemy_max_addr     = 0xFF4210   -- battle: the first enemy's max HP
@@ -130,12 +133,24 @@ while true do
     local map_pointer = memory.read_u16_be(map_pointer_addr)
     local map_index = memory.read_u16_be(map_index_addr)
     local event_index = memory.read_u16_be(event_index_addr)
+    local game_mode = memory.read_u16_be(game_mode_addr)
+    -- The party: "id.level.hp.maxhp.status.tp.maxtp" per member, "/" between them
+    local party = {}
+    for i = 0, 4 do
+        local id = memory.read_u8(party_slots_addr + i)
+        if id < 0x80 then
+            local base = char_stats_addr + id * 0x80
+            party[#party + 1] = string.format("%d.%d.%d.%d.%d.%d.%d", id, memory.read_u16_be(base + 0x08),
+                memory.read_u16_be(base + 0x0E), memory.read_u16_be(base + 0x10), memory.read_u8(base + 0x16),
+                memory.read_u16_be(base + 0x12), memory.read_u16_be(base + 0x14))
+        end
+    end
 
     local enemy_id = memory.read_u8(enemy_id_addr)
     local enemy_hp = memory.read_s16_be(enemy_hp_addr)
     local enemy_max = memory.read_u16_be(enemy_max_addr)
 
-    local out = string.format("%d,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%04X:%04X:%04X:%d",
+    local out = string.format("%d,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%04X:%04X:%04X:%d:%02X:%s",
         world,
         table.concat(q_flags, ","),
         table.concat(c_flags, ","),
@@ -143,7 +158,7 @@ while true do
         res.wand, res.sapphire, res.plate, res.vahal, res.machine, res.mantle,
         res.p_ring, res.m_ring, res.d_ring, res.r_ring, res.a_ring, res.mahlay,
         enemy_id, enemy_hp, enemy_max,
-        map_pointer, map_index, event_index, final_kills)
+        map_pointer, map_index, event_index, final_kills, game_mode, table.concat(party, "/"))
     send(out)
   end
     emu.frameadvance()

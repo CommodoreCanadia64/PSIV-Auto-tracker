@@ -376,6 +376,30 @@ body.show-retrace .map-pin.retrace-only { display: flex !important; }   /* pins 
     color: #fff; font: bold 10px/1 Arial, sans-serif; padding: 2px 3px; text-transform: uppercase;
 }
 .pin-badge.badge-lg { font-size: 12px; }
+/* Party (from the game, once a run is read) and run stats */
+#party-list { display: flex; flex-direction: column; gap: 3px; }
+.party-row { display: grid; grid-template-columns: 44px 38px 1fr 62px; align-items: center; column-gap: 6px;
+    font: bold 12px/1.2 'Segoe UI', sans-serif; color: #ddd; }
+.party-row .bars { display: flex; flex-direction: column; gap: 2px; }
+.party-row .nums { display: flex; flex-direction: column; text-align: right; font: 10px/1.15 'Segoe UI', sans-serif; color: #aaa; }
+.party-row .tpbar { height: 4px; background: #222; border-radius: 2px; overflow: hidden; }
+.party-row .tpbar span { display: block; height: 100%; background: #4da3ff; }
+.party-row .nums .tpn { color: #7fb8ff; }
+.party-row .lv { color: var(--accent); }
+.party-row .hpbar { height: 6px; background: #222; border-radius: 3px; overflow: hidden; }
+.party-row .hpbar span { display: block; height: 100%; background: var(--pin-ready); }
+.party-row.low .hpbar span { background: #ffb300; }
+.party-row .hp { text-align: right; color: #aaa; font-weight: normal; }
+.party-row.down { opacity: 0.45; }
+.party-row.down .name { text-decoration: line-through; }
+#run-stats { margin-top: 8px; padding-top: 6px; border-top: 1px solid rgba(0, 229, 255, 0.2);
+    font: 12px/1.2 'Segoe UI', sans-serif; color: #aaa; display: flex; gap: 12px; flex-wrap: wrap; }
+#run-stats b { color: var(--accent); }
+/* You are here: a pulsing ring on the pin you're standing at (for streams) */
+@keyframes herePulse { 0% { outline-offset: 1px; outline-color: rgba(255,255,255,0.95); }
+                       100% { outline-offset: 7px; outline-color: rgba(255,255,255,0); } }
+.map-pin.pin-here { outline: 2px solid #fff; animation: herePulse 1.1s ease-out infinite; z-index: 12; }
+
 /* Zio's Fort + Nurvus: one pin split in two halves, each with its own colour */
 .map-pin.pin-capsule { width: auto !important; border-radius: 9px; overflow: hidden; background: #000; gap: 2px;
     align-items: stretch; padding: 0; }
@@ -661,11 +685,15 @@ h3 { margin-top: 0; border-bottom: 1px solid var(--border); padding-bottom: 5px;
 #side-panels { flex: 0 0 auto; width: var(--side-w, 330px); flex-direction: column; position: relative; min-width: 220px; }
 #side-panels .panel { width: auto; flex: 0 0 auto; }
 #side-panels .panel:last-child { flex: 1 1 auto; }
-#side-panels .grid { grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); }
-#side-panels .item { width: 52px; height: 58px; }
-#side-panels .item img { width: 36px; height: 36px; }
+#side-panels .grid { grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); }
+#side-panels .item { width: 46px; height: 50px; }
+#side-panels .item img { width: 30px; height: 30px; }
+#side-panels .item .item-name { font-size: 9px; }
+#side-panels .panel { padding: 10px 12px; }
+#side-panels h3 { margin-bottom: 6px; }
 #side-panels .obj-container { width: 100% !important; }
-#side-panels .obj-input { font-size: 16px; padding: 4px 10px; }
+#side-panels .obj-input { font-size: 14px; padding: 2px 10px; }
+#side-panels .obj-container { margin-bottom: 2px; }
 #side-panels .objectives-grid { gap: 4px; }
 #side-panels .counter { bottom: 18px; }
 #side-resize { position: absolute; left: -9px; top: 0; width: 6px; height: 100%; cursor: ew-resize; z-index: 100;
@@ -725,6 +753,11 @@ h3 { margin-top: 0; border-bottom: 1px solid var(--border); padding-bottom: 5px;
     </div>
 
         <div class="bottom-panels" id="side-panels">
+        <div class="panel" id="party-panel" style="display:none">
+            <h3>Party</h3>
+        <div id="party-list"></div>
+        <div id="run-stats"></div>
+    </div>
         <div class="panel">
             <h3>Items</h3>
         <div id="grid-items" class="grid"></div>
@@ -1478,6 +1511,7 @@ function switchMap(target, btn) {
         locationsData.filter(l => l.planet === p).forEach(l => {
             if (Object.values(RIDERS).includes(l.id)) return;      // drawn as a tag on its host's pin
             const pin = document.createElement('div');
+            pin.dataset.id = l.id;
             const autoClearMapping = AUTO_CLEAR;
             const src = swapDest(l.id);                     // the place this entrance leads to
             const srcLoc = locationsData.find(x => x.id === src) || l;
@@ -1596,6 +1630,7 @@ function switchMap(target, btn) {
             if (seen && RIDERS[src]) makeCapsule(pin, RIDERS[src], isAccessible, target, btn);
         });
         spreadPins(box);
+        markHere();
     });
 }
 
@@ -1635,6 +1670,66 @@ function makeCapsule(pin, id, hostAccessible, target, btn) {
     pin.textContent = '';
     pin.appendChild(host);
     pin.appendChild(inner);
+}
+
+// ---- For streams: where you are, the party, run stats (all from the game, never from the spoiler) ----
+let herePlace = '';                                   // the <Place>_Entered flag of the map you're in
+let runStats = JSON.parse(localStorage.getItem('psiv_run_stats')) || { battles: 0, wipes: 0, resets: 0, base: null };
+
+// The pin to ring: the place's own pin, or on a shuffled seed the entrance that leads there. Nurvus is inside Zio's Fort.
+function hereOf(flag) {
+    if (!flag) return null;
+    let place = Object.keys(ENTERED).find(id => ENTERED[id].includes(flag));
+    if (place && Object.values(RIDERS).includes(place)) place = Object.keys(RIDERS).find(h => RIDERS[h] === place);
+    if (!place) return null;
+    if (!swapsActive()) return place;
+    return locationsData.map(l => l.id).find(id => swapDest(id) === place && isSwapEntrance(id)) || place;
+}
+
+function markHere() {
+    const id = hereOf(herePlace);
+    document.querySelectorAll('.map-pin.pin-here').forEach(p => { if (p.dataset.id !== id) p.classList.remove('pin-here'); });
+    if (id) document.querySelectorAll(`.map-pin[data-id="${id}"]`).forEach(p => p.classList.add('pin-here'));
+}
+
+function showParty(members) {
+    const panel = document.getElementById('party-panel');
+    if (!members || !members.length) { panel.style.display = 'none'; return; }
+    panel.style.display = '';
+    document.getElementById('party-list').innerHTML = members.map(m => {
+        const pct = m.max ? Math.max(0, Math.min(100, m.hp / m.max * 100)) : 0;
+        const tpPct = m.tpmax ? Math.max(0, Math.min(100, m.tp / m.tpmax * 100)) : 0;
+        const hasTp = m.tpmax > 0;                    // androids and Gryz have no TP
+        return `<div class="party-row ${m.down ? 'down' : (pct < 30 ? 'low' : '')}"><span class="name">${m.name}</span>` +
+               `<span class="lv">Lv ${m.lv}</span><span class="bars"><span class="hpbar"><span style="width:${pct}%"></span></span>` +
+               (hasTp ? `<span class="tpbar"><span style="width:${tpPct}%"></span></span>` : '') + `</span>` +
+               `<span class="nums"><span>${m.hp}/${m.max}</span>` + (hasTp ? `<span class="tpn">${m.tp}/${m.tpmax}</span>` : '') +
+               `</span></div>`;
+    }).join('');
+}
+
+// The relay's counters run from its start; the page adds what's new to this run's totals (kept until a new game/RESET)
+function countRun(counts) {
+    if (!Array.isArray(counts)) return;
+    const base = runStats.base;
+    if (base && counts.every((c, i) => c >= base[i])) {
+        runStats.battles += counts[0] - base[0];
+        runStats.wipes += counts[1] - base[1];
+        runStats.resets += counts[2] - base[2];
+    }
+    runStats.base = counts;                           // a smaller count means the relay restarted: start from it
+    localStorage.setItem('psiv_run_stats', JSON.stringify(runStats));
+    showRunStats();
+}
+function resetRunStats() {
+    runStats = { battles: 0, wipes: 0, resets: 0, base: runStats.base };
+    localStorage.setItem('psiv_run_stats', JSON.stringify(runStats));
+    showRunStats();
+}
+function showRunStats() {
+    document.getElementById('run-stats').innerHTML =
+        `<span>Battles <b>${runStats.battles}</b></span><span>Wipes <b>${runStats.wipes}</b></span>` +
+        `<span>Resets <b>${runStats.resets}</b></span>`;
 }
 
 // Retrance badges: pins stay on their real spots; each badge takes the nearest clear spot around its pin (no badge
@@ -1783,7 +1878,7 @@ function scheduleReconnect() {
 function applyGameData(newData) {
     if (newData['Remote_Toggle'] === true) toggleTimer();
     if (newData['Remote_Reset'] === true) resetTimer();
-    if (newData['Auto_Start'] === true) { resetTimer(); toggleTimer(); }    // a new game began
+    if (newData['Auto_Start'] === true) { resetTimer(); toggleTimer(); resetRunStats(); }    // a new game began
     if (newData['Auto_Stop'] === true && isRunning) {                        // the final boss fell
         toggleTimer();
         // Stopped by the ending, which comes a few seconds after the final blow: count back to the blow
@@ -1794,9 +1889,12 @@ function applyGameData(newData) {
     // The tracker mirrors the game: load an older save and what it hasn't done unchecks again. Only flags the relay
     // has read from a running game count; disconnected or at the title screen, the last ones stay.
     const fromGame = newData['Game_Read'] === true && newData['Emulator_Connected'] === true;
+    if ('Run_Counts' in newData) countRun(newData['Run_Counts']);
+    if (fromGame && Array.isArray(newData['Party']) && newData['Party'].length) showParty(newData['Party']);
+    if ('Here' in newData && (newData['Here'] || '') !== herePlace) { herePlace = newData['Here'] || ''; markHere(); }
     let changed = false;
     for (const key in newData) {
-        if (key === 'Remote_Toggle' || key === 'Remote_Reset' || key === 'Auto_Start' || key === 'Auto_Stop' || key === 'Auto_Stop_Ago') continue;
+        if (['Remote_Toggle', 'Remote_Reset', 'Auto_Start', 'Auto_Stop', 'Auto_Stop_Ago', 'Here', 'Party', 'Run_Counts'].includes(key)) continue;
         if (!fromGame && key !== 'Emulator_Connected' && key !== 'Game_Read') continue;
         // Re-entrance towns: checked when you walk in, and they stay checked (randomized entrances)
         if (key.endsWith('_Entered')) {
@@ -2023,6 +2121,8 @@ async function resetTracker() {
     localStorage.removeItem('ps4_cleared');
     localStorage.removeItem('ps4_objectives');
     localStorage.removeItem('psiv_swap_seen');
+    showParty([]);
+    resetRunStats();
 
     Object.keys(localStorage).forEach(k => {
         if (k.startsWith('persistent_')) {
