@@ -6,6 +6,17 @@ Auto-tracker for the Phantasy Star IV "Profound Distortion" randomizer, for BizH
   stops the moment the final boss drops to 0 HP, overkill included.
 - **Reshel and Weapon Plant are checked off when their boss dies**, not as soon as the fight starts. Works with
   randomized bosses.
+- **The tracker follows your save.** Load an older save and everything that save hasn't done unchecks again: chests,
+  dungeons, bosses and the objectives they tick. Load the later save and it all comes back. Closing the emulator or
+  sitting at the title screen keeps what was shown. Re-entrance towns are the exception: they're checked when you
+  walk in and stay checked until RESET (re-entrance mode turns on every Ryuka point from the start, so the save
+  can't say where you've been).
+- **A save past Reshel or Weapon Plant counts their boss as beaten** about 30 seconds after loading it.
+- **Weapon Plant pin has two parts.** Beating its boss checks off the objective and greys the inside of the pin,
+  leaving a green ring with the chests left in the middle; the pin goes fully grey once all 4 chests are open,
+  the key item chest included (it used to count as the boss).
+- **Re-entrance towns grey out again when you visit them** (beta1 and beta2 stopped seeing visits: the battle
+  numbers they added kept the tracker from settling in towns).
 - **RESET keeps the seed.** It clears your progress, and the seed's objectives come back, still tracked.
 - **Seed Select works in the app window**: it opens the app's own file dialog, in your seed folder.
 - **Reshel and Weapon Plant checkmarks** saved by v2.0.0 when their fight started are cleared once.

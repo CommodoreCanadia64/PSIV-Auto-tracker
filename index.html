@@ -414,6 +414,14 @@ body.show-retrace div.retrace-only.loc-container { display: flex !important; }
     opacity: 0.7; 
 }
 
+/* Two-zone pin: the boss is beaten (grey inside) but chests are left (green ring, count in the middle) */
+.map-pin.boss-done {
+    background: gray;
+    border: 3px solid var(--pin-ready);
+    box-shadow: 0 0 8px var(--pin-ready);
+    color: #000;
+}
+
 .map-pin.accessible[title*="The Edge"] { 
     animation: finalGlow 1.5s infinite ease-in-out; 
 }
@@ -756,6 +764,15 @@ function toggleWonderMode() {
 
 let spoilerData = JSON.parse(localStorage.getItem('ps4_spoiler')) || null;
 
+// Checkmarks used to be kept for good once seen; now they follow the loaded save (town visits still stay). Drop the
+// kept ones once.
+if (!localStorage.getItem('psiv_mirror_v1')) {
+    Object.keys(localStorage).forEach(k => {
+        if (k.startsWith('persistent_') && !k.endsWith('_Entered')) localStorage.removeItem(k);
+    });
+    localStorage.setItem('psiv_mirror_v1', '1');
+}
+
 // v2.0.0 checked Reshel and Weapon Plant off as soon as their fight started, and saved it for good: drop those
 // once, so they come back from the game (beaten bosses are still read as beaten).
 if (!localStorage.getItem('psiv_kill_flags_v1')) {
@@ -1062,9 +1079,16 @@ function syncLinkedObjectives() {
         const obj = objState[key];
         if (!obj || !obj.clearedKey) continue;
 
+        // Follows the game both ways; one ticked by hand stays ticked
         const isCleared = state[obj.clearedKey] === true;
+        if (isCleared && obj.active && obj.autoTicked === undefined) obj.autoTicked = true;   // ticked by older versions
         if (isCleared && !obj.active) {
             obj.active = true;
+            obj.autoTicked = true;
+            changed = true;
+        } else if (!isCleared && obj.active && obj.autoTicked) {
+            obj.active = false;
+            obj.autoTicked = false;
             changed = true;
         }
     }
@@ -1094,7 +1118,7 @@ const locationChestRegistry = {
     "garuberk": ["GaruberkTower_Chest_10", "GaruberkTower_Chest_11", "GaruberkTower_Chest_12", "GaruberkTower_Chest_13", "GaruberkTower_Chest_14", "GaruberkTower_Chest_15", "GaruberkTower_Chest_16", "GaruberkTower_Chest_17"],
     "esper": ["EsperMansion_Chest_6C", "EsperMansion_Chest_6D", "EsperMansion_Chest_6E", "EsperMansion_Chest_6F"],
     "gumbious": ["GumbiousTemple_Chest_70", "GumbiousTemple_Chest_71", "GumbiousTemple_Chest_72", "GumbiousTemple_Cleared"],
-    "weapon": ["WeaponPlant_Cleared", "WeaponPlant_Chest_74", "WeaponPlant_Chest_76", "WeaponPlant_Chest_77"],
+    "weapon": ["WeaponPlant_Chest_74", "WeaponPlant_Chest_75", "WeaponPlant_Chest_76", "WeaponPlant_Chest_77"],
     "hanger": ["Hangar_Chest_59", "Hangar_Chest_5A"],
     "strength": ["Strength_Cleared", "TowerOfStrength_Chest_95", "TowerOfStrength_Chest_96", "TowerOfStrength_Chest_97", "TowerOfStrength_Chest_98", "TowerOfStrength_Chest_99", "TowerOfStrength_Chest_A1", "TowerOfStrength_Chest_A2"],
     "silence": ["SilenceTower_Chest_91", "Silence_Cleared", "SilenceTower_Chest_93", "SilenceTower_Chest_94"],
@@ -1106,6 +1130,9 @@ const locationChestRegistry = {
     "air_castle_basement": ["AirCastle_Chest_84", "AirCastle_Chest_85", "AirCastle_Chest_0C"],
     "space": ["Space_Chest_0D", "Space_Chest_A1", "Space_Chest_A2", "Space_Chest_A3", "Space_Chest_A5"]
 };
+
+// Pins whose boss is tracked apart from their chests (the boss's key is in autoClearMapping, not the chest list)
+const TWO_ZONE_PINS = ["weapon"];
 
 function initResizeHandles() {
     document.querySelectorAll('.panel').forEach(panel => {
@@ -1384,7 +1411,10 @@ function switchMap(target, btn) {
             };
             const autoKey = autoClearMapping[l.id];
             const isAutoCleared = autoKey ? (state[autoKey] === true) : false;
-            const isCleared = clearedLocs[l.id] || isAutoCleared;
+            // Two-zone pins: the boss only greys the inside; the pin is done when every chest is open
+            const twoZone = TWO_ZONE_PINS.includes(l.id);
+            const chestsAllOpen = twoZone && (locationChestRegistry[l.id] || []).every(k => state[k] === true);
+            const isCleared = clearedLocs[l.id] || (twoZone ? chestsAllOpen : isAutoCleared);
             const isAccessible = checkLogic(l);
             const isRetrance = l.isRetrance === true;
 
@@ -1393,6 +1423,8 @@ function switchMap(target, btn) {
 
             if (isCleared) {
                 logicClass = 'cleared';
+            } else if (twoZone && isAutoCleared) {
+                logicClass = 'boss-done';
             } else if (l.id === "air_castle") {
                 logicClass = hasPrism ? 'accessible' : 'orange';
             } else {
@@ -1554,11 +1586,18 @@ function applyGameData(newData) {
     if (newData['Auto_Start'] === true) { resetTimer(); toggleTimer(); }    // a new game began
     if (newData['Auto_Stop'] === true && isRunning) toggleTimer();           // the final boss fell
 
+    // The tracker mirrors the game: load an older save and what it hasn't done unchecks again. Only flags the relay
+    // has read from a running game count; disconnected or at the title screen, the last ones stay.
+    const fromGame = newData['Game_Read'] === true && newData['Emulator_Connected'] === true;
     let changed = false;
     for (const key in newData) {
         if (key === 'Remote_Toggle' || key === 'Remote_Reset' || key === 'Auto_Start' || key === 'Auto_Stop') continue;
-        if (localStorage.getItem('persistent_' + key) === 'true') newData[key] = true;
-        if (newData[key] === true) localStorage.setItem('persistent_' + key, 'true');
+        if (!fromGame && key !== 'Emulator_Connected' && key !== 'Game_Read') continue;
+        // Re-entrance towns: checked when you walk in, and they stay checked (randomized entrances)
+        if (key.endsWith('_Entered')) {
+            if (localStorage.getItem('persistent_' + key) === 'true') newData[key] = true;
+            if (newData[key] === true) localStorage.setItem('persistent_' + key, 'true');
+        }
         if (state[key] !== newData[key]) {
             state[key] = newData[key];
             changed = true;
@@ -1696,6 +1735,7 @@ function initObjectives() {
             if (ringHuntActive && i <= 5) return;
             if (data.clearedKey && state[data.clearedKey] === true && !data.active) return;
             objState[key].active = !objState[key].active;
+            objState[key].autoTicked = false;
             if (objState[key].active) div.classList.add('done');
             else div.classList.remove('done');
             saveObjectives();
@@ -1721,6 +1761,7 @@ function toggleObj(idx) {
     const cont = document.getElementById(`cont-${idx}`);
     if (!objState[key]) objState[key] = { text: '', active: false };
     objState[key].active = !objState[key].active;
+    objState[key].autoTicked = false;
     if (cont) {
         if (objState[key].active) cont.classList.add('done');
         else cont.classList.remove('done');

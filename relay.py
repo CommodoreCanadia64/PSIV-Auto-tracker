@@ -70,6 +70,7 @@ memory_stable_since = None
 last_seen_parts     = []
 last_triggered_event = "None"
 reset_armed         = True
+game_read           = False   # flags below were read from a game since the last start/reset (the page mirrors them)
 warmup_until        = 0.0
 
 REENTRANCE_MAP_POINTERS = {
@@ -84,6 +85,7 @@ REENTRANCE_MAP_POINTERS = {
     "C88E": "Meese_Entered",
     "F6F6": "Jut_Entered"
 }
+
 
 if getattr(sys, "frozen", False):
     APP_DIR  = os.path.dirname(sys.executable)          # where the .exe is (tracker.lua is put here)
@@ -117,7 +119,7 @@ game_data = {
     "LadeaTower_Cleared": False, "RappyCave_Cleared": False, "Zelan_Cleared": False,
     "Hanger_Cleared": False, "MystVale_Cleared": False, "ClimateControl_Cleared": False,
     "Reshel_Cleared": False, "GaruberkTower_Cleared": False, "EsperMansion_Cleared": False,
-    "GumbiousTemple_Cleared": False, "WeaponPlant_Cleared": False, "Strength_Cleared": False,
+    "GumbiousTemple_Cleared": False, "WeaponPlant_Cleared": False, "WeaponPlant_Chest_75": False, "Strength_Cleared": False,
     "Silence_Cleared": False, "TowerofCourage_Cleared": False, "TowerofAnger_Cleared": False,
     "Kuran_Cleared": False, "AirCastle_Cleared": False,
     "Nalya_Entered": False, "Krup_Entered": False, "Termi_Entered": False,
@@ -139,7 +141,8 @@ def set_flag(key, new_value):
 
 
 def perform_reset():
-    global memory_stable_since, last_seen_parts, warmup_until, reset_armed
+    global memory_stable_since, last_seen_parts, warmup_until, reset_armed, game_read
+    game_read = False
     memory_stable_since = None
     last_seen_parts = []
     warmup_until = time.time() + WARMUP_SECONDS
@@ -174,6 +177,7 @@ def broadcast_state():
         payload["Auto_Start"]    = auto_start_latch
         payload["Auto_Stop"]     = auto_stop_latch
         payload["Emulator_Connected"] = emulator_active  # <--- Added status flag
+        payload["Game_Read"] = game_read                 # the flags are the game's: the page mirrors them
         remote_toggle_latch = False
         auto_start_latch    = False
         auto_stop_latch     = False
@@ -298,6 +302,8 @@ KILL_BOSSES = {                  # cleared key: (parts index, mask) of the flag 
 NEW_GAME_MAX_BITS = 30           # a new game sets about 20 event-flag bits; any loaded save has far more
 
 boss_state   = {}                # key -> "off" (flag seen off), "armed" (fight on), "beaten"
+boss_armed   = {}                # key -> (time the flag turned on, the enemy then, a new battle seen since)
+LOAD_WINDOW  = 30.0              # flag on but no new battle within this long: a save past the boss was loaded
 last_enemy   = None              # (id, hp, max hp) in the last reading
 last_flag_bits = None
 
@@ -335,11 +341,23 @@ def watch_battle(parts):
         elif state is None:
             boss_state[key] = "beaten"        # already on when we started watching: a save past that boss
         elif state == "off":
+            # Either the fight began, or a save made after the boss was loaded over one made before it. A save
+            # can't be made mid-fight, so if no new battle shows up soon, it was a load and the boss is beaten.
             boss_state[key] = "armed"
-            print(f"\n[ BOSS ] {key[:-8]} fight started")
-        elif state == "armed" and killed is not None:
-            boss_state[key] = "beaten"
-            print(f"\n[ BOSS ] {key[:-8]} beaten")
+            boss_armed[key] = (time.time(), last_enemy, False)
+            print(f"\n[ BOSS ] {key[:-8]} flag on: fight started, or a later save loaded")
+        elif state == "armed":
+            since, enemy_then, fought = boss_armed.get(key, (time.time(), None, False))
+            if not fought and last_enemy and last_enemy != enemy_then and last_enemy[2] > 0 \
+                    and last_enemy[1] == last_enemy[2]:
+                fought = True                  # a fresh enemy at full HP: it's the fight
+                boss_armed[key] = (since, enemy_then, True)
+            if killed is not None:
+                boss_state[key] = "beaten"
+                print(f"\n[ BOSS ] {key[:-8]} beaten")
+            elif not fought and time.time() - since > LOAD_WINDOW:
+                boss_state[key] = "beaten"
+                print(f"\n[ BOSS ] {key[:-8]}: no fight followed, a save past it was loaded")
 
     if killed == FINAL_BOSS_ID:
         print("\n[ TIMER ] Final boss beaten: timer stopped")
@@ -349,7 +367,7 @@ def watch_battle(parts):
 
 
 def handle_sample(line):
-    global last_sample_time, memory_stable_since, last_seen_parts, reset_armed
+    global last_sample_time, memory_stable_since, last_seen_parts, reset_armed, game_read
 
     raw = line.split(",")
     if len(raw) < MIN_TOKENS:
@@ -371,10 +389,12 @@ def handle_sample(line):
     if time.time() < warmup_until:
         return
 
-    # Memory changed - reset settle timer and wait for stabilization
-    if parts != last_seen_parts:
+    # Memory changed - reset settle timer and wait for stabilization. Only the game's flags and items count: the
+    # enemy numbers after them churn outside battle (in towns they never stop), which kept the relay from settling.
+    game_parts = parts[:MIN_TOKENS - 1]
+    if game_parts != last_seen_parts:
         memory_stable_since = time.time()
-        last_seen_parts = parts
+        last_seen_parts = game_parts
         return
 
     if memory_stable_since is None:
@@ -386,7 +406,15 @@ def handle_sample(line):
 
     changed = False
 
-    # --- 1. re-entrance pointers
+    # Title screen or a reset: no game loaded. Keep the last game's flags until one is.
+    if not any(parts[1:102]):
+        return
+    if not game_read:
+        game_read = True
+        changed = True
+
+    # --- 1. re-entrance pointers: standing in the town. Not the save's Ryuka (warp) bits: re-entrance mode turns them
+    # all on from the start so you can't get stuck. Visits stay checked (the page keeps them).
     if map_pointer_hex in REENTRANCE_MAP_POINTERS:
         changed |= set_flag(REENTRANCE_MAP_POINTERS[map_pointer_hex], True)
 
@@ -552,10 +580,10 @@ def handle_sample(line):
     changed |= set_flag("GumbiousTemple_Chest_71", (parts[116] & 0x40) != 0)  
     changed |= set_flag("GumbiousTemple_Chest_72", (parts[116] & 0x20) != 0) 
     
-    # the old flag (parts[116] & 0x04) turns on some time after the fight, so it still counts
-    changed |= set_flag("WeaponPlant_Cleared", boss_state.get("WeaponPlant_Cleared") == "beaten"
-                        or (parts[116] & 0x04) != 0)
+    # the boss (objective) and the key item chest (parts[116] & 0x04) are tracked apart
+    changed |= set_flag("WeaponPlant_Cleared", boss_state.get("WeaponPlant_Cleared") == "beaten")
     changed |= set_flag("WeaponPlant_Chest_74", (parts[116] & 0x08) != 0)  
+    changed |= set_flag("WeaponPlant_Chest_75", (parts[116] & 0x04) != 0)  
     changed |= set_flag("WeaponPlant_Chest_76", (parts[116] & 0x02) != 0)  
     changed |= set_flag("WeaponPlant_Chest_77", (parts[116] & 0x01) != 0) 
     
