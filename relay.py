@@ -1634,7 +1634,8 @@ def self_test():
     """For the build machine: start the relay, play a fake BizHawk at it, check the dashboard sees it."""
     from websockets.sync.client import connect
     import urllib.request
-    line = ",".join(["1"] + ["0"] * 101 + ["0"] * 32 + ["0", "1"] + ["0"] * 17) + ",3EF8"   # Hydrofoil, in Nalya
+    # Hydrofoil, in Nalya, with a story flag on (a game with none set is the title screen, which is ignored)
+    line = ",".join(["1"] + ["1"] + ["0"] * 100 + ["0"] * 32 + ["0", "1"] + ["0"] * 17) + ",3EF8"
     ok = False
     try:
         # first the default: tracker.lua writes the line to the temp file (once a second when nothing changes)
