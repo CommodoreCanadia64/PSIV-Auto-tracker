@@ -51,9 +51,12 @@ against the release's checksums, installs it and restarts. **Later** hides the b
 new** opens the release notes. Your checkmarks, notes and settings stay. The version you have is shown in the
 bottom-right corner of the top menu.
 
+Test versions (betas) are offered too: the bar says **⚠ Beta build** for those, and you can skip them with **Later**.
+
 After an update, if you use BizHawk, reload `tracker.lua` in the Lua Console.
 
-Coming from v1.2.0 or older? Download the latest release by hand once; from then on the app updates itself.
+Coming from v2.0.0 or older? Download the latest release (or beta) by hand once; from then on the app offers
+every new version, betas included.
 
 ## Seeds
 

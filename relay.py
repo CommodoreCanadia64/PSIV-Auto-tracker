@@ -1005,7 +1005,7 @@ def remote_reset():
 # -------------------------------------------------------------------- updates
 # On start the app asks GitHub for the newest release. If there is one, the dashboard shows a bar with an
 # "Update now" button: the app downloads the zip for this system, checks it against the release's SHA256SUMS.txt,
-# swaps in the new files and restarts. Someone on a beta is offered newer betas too; others only real releases.
+# swaps in the new files and restarts. Betas are offered too, marked "Beta build" in the bar.
 import hashlib, io, re, shutil, subprocess, urllib.request, zipfile
 
 REPO = "CommodoreCanadia64/PSIV-Auto-tracker"
@@ -1022,7 +1022,7 @@ def _read_version():
 
 APP_VERSION = _read_version()
 ZIP_NAME = "PSIV-Auto-Tracker-Windows.zip" if os.name == "nt" else "PSIV-Auto-Tracker-Linux.zip"
-update_state = {"current": APP_VERSION, "available": False, "latest": None, "notes_url": None,
+update_state = {"current": APP_VERSION, "available": False, "latest": None, "notes_url": None, "beta": False,
                 "status": "idle", "error": None, "updated_from": None}
 _update_release = None
 
@@ -1054,10 +1054,10 @@ def check_for_update():
     except Exception as exc:
         print(f"[ UPDATE ] Couldn't check for updates ({exc})")
         return
-    on_beta = mine[3] == 0
+    # Betas are offered to everyone; the update bar marks them as beta builds.
     best, best_key = None, mine
     for rel in releases:
-        if rel.get("draft") or (rel.get("prerelease") and not on_beta):
+        if rel.get("draft"):
             continue
         key = version_key(rel.get("tag_name"))
         names = {a.get("name") for a in rel.get("assets", [])}
@@ -1065,7 +1065,8 @@ def check_for_update():
             best, best_key = rel, key
     if best:
         _update_release = best
-        update_state.update(available=True, latest=best["tag_name"], notes_url=best.get("html_url"))
+        update_state.update(available=True, latest=best["tag_name"], notes_url=best.get("html_url"),
+                            beta=bool(best.get("prerelease")) or best_key[3] == 0)
         print(f"[ UPDATE ] {best['tag_name']} is available (this is {APP_VERSION})")
     else:
         print(f"[ UPDATE ] {APP_VERSION} is up to date")

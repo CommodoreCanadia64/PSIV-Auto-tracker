@@ -1864,7 +1864,8 @@ window.onload = () => {
         }
         if (s.available && !dismissed) {
             notes.href = s.notes_url || '#';
-            show(`Update available: ${s.latest} (you have ${s.current})`, true);
+            show(s.beta ? `⚠ Beta build available: ${s.latest} (you have ${s.current}). It's a test version and may have bugs.`
+                        : `Update available: ${s.latest} (you have ${s.current})`, true);
         }
     }
     now.onclick = async () => {
