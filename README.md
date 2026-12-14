@@ -106,6 +106,9 @@ The tracker can start the randomizer for you and load each new seed by itself.
   done unchecks; load a later one and it comes back (a save past Reshel or Weapon Plant counts their boss beaten
   as it loads). Disconnected or at the title screen, the last state stays. Pins and objectives you
   ticked by hand stay ticked. Re-entrance towns are checked when you walk in and stay checked until RESET.
+- **Shuffled entrances:** with a re-entrance seed loaded (its spoiler log has Location Swaps), Retrance Mode turns on
+  by itself and every pin stands for the entrance at that spot: **?** until you've been where it leads, then that
+  place's progress. Once found, its tooltip and its note in the Locations list say where it leads.
 - **Weapon Plant's two-part pin:** its boss and its key item chest are tracked apart. Boss beaten: the inside of the
   pin goes grey with a green ring left around it. Key item chest grabbed: the whole pin goes grey. The number in the
   middle counts the chests left.

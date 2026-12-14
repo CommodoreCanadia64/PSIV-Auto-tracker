@@ -921,6 +921,8 @@ function resolveObjectiveMapping(objName, bosses = null, entrances = null) {
 function loadSpoilerText(text) {
         spoilerData = parseSpoilerFile(text);
         localStorage.setItem('ps4_spoiler', JSON.stringify(spoilerData));
+        localStorage.removeItem('psiv_swap_seen');     // a new seed: its places are all unvisited
+        applyRetraceForSeed();
 
         populateObjectivesFromSpoiler();
         updateSeedDisplay();
@@ -1013,6 +1015,8 @@ function loadSpoilerFile(input) {
         const text = e.target.result;
         spoilerData = parseSpoilerFile(text);
         localStorage.setItem('ps4_spoiler', JSON.stringify(spoilerData));
+        localStorage.removeItem('psiv_swap_seen');     // a new seed: its places are all unvisited
+        applyRetraceForSeed();
 
         populateObjectivesFromSpoiler();
         updateSeedDisplay();
@@ -1131,6 +1135,79 @@ const locationChestRegistry = {
     "air_castle_basement": ["AirCastle_Chest_84", "AirCastle_Chest_85", "AirCastle_Chest_0C"],
     "space": ["Space_Chest_0D", "Space_Chest_A1", "Space_Chest_A2", "Space_Chest_A3", "Space_Chest_A5"]
 };
+
+// What checks off each pin (a pin's own place)
+const AUTO_CLEAR = {
+            'silence': 'Silence_Cleared', 'aiedo': 'Aiedo_Cleared', 'strength': 'Strength_Cleared', 'hanger': 'Hanger_Cleared',
+            'kadary': "Kadary_Cleared", 'ziofort': "ZiosFort_Cleared", 'nurvus': "Nurvus_Cleared", 'mile': "Mile_Cleared",
+            'edge': "TheEdge_Cleared", 'piata': "Piata_Cleared", 'birth': "BirthValley_Cleared", 'bio': "BioPlant_Cleared",
+            'wreckage': "Wreckage_Cleared", 'vahal': "VahalFort_Cleared", 'molcum': "Molcum_Cleared", 'valley': "ValleyMaze_Cleared",
+            'tonoe': "Tonoe_Cleared", 'soldiers': "SoldiersIsland_Cleared", 'monsen': "Monsen_Cleared", 'plate': "PlateSystem_Cleared",
+            'ladea': "LadeaTower_Cleared", 'rappy': "RappyCave_Cleared", 'zelan': "Zelan_Cleared", 'myst': "MystVale_Cleared",
+            'climate': "ClimateControl_Cleared", 'reshel': "Reshel_Cleared", 'garuberk': "GaruberkTower_Cleared",
+            'esper': "EsperMansion_Cleared", 'gumbious': "GumbiousTemple_Cleared", 'weapon': "WeaponPlant_Cleared",
+            'courage': "TowerofCourage_Cleared", 'anger': "TowerofAnger_Cleared", 'kuran': "Kuran_Cleared",
+            'air_castle': "AirCastle_Cleared", 'passageway': "Passageway_Cleared", 'zelan_space': "Zelan_Cleared",
+            'air_castle_basement': "AirCastleBasement_Cleared", 'retrace-nalya': 'Nalya_Entered',
+            'retrace-uzo': 'Uzo_Entered', 'retrace-torinco': 'Torinco_Entered',
+            'retrace-termi': 'Termi_Entered', 'retrace-krup': 'Krup_Entered',
+            'retrace-ryuon': 'Ryuon_Entered', 'retrace-raja': 'Raja_Entered',
+            'retrace-zosa': 'Zosa_Entered', 'retrace-meese': 'Meese_Entered',
+            'retrace-jut': 'Jut_Entered'
+};
+
+// Re-entrance seeds: the spoiler's "Location Swaps" (entrance --> where it leads). A pin is an entrance on the world
+// map: it shows the place it leads to (its chests, boss, visit), and keeps that hidden ("?") until you've been there.
+const SWAP_PINS = {     // spoiler name -> pin
+    'aiedo': 'aiedo', 'esper mansion': 'esper', 'gumbious': 'gumbious', 'jut': 'retrace-jut', 'kadary': 'kadary',
+    'krup': 'retrace-krup', 'meese': 'retrace-meese', 'mile': 'mile', 'molcum': 'molcum', 'monsen': 'monsen',
+    'nalya': 'retrace-nalya', 'piata': 'piata', 'raja temple': 'retrace-raja', 'reshel': 'reshel',
+    'ryuon': 'retrace-ryuon', 'termi': 'retrace-termi', 'tonoe': 'tonoe', 'torinco': 'retrace-torinco',
+    'tyler': 'hanger', 'uzo': 'retrace-uzo', 'zema': 'bio', 'zosa': 'retrace-zosa',
+    'anger tower': 'anger', 'climate center': 'climate', 'courage tower': 'courage', 'garuberk tower': 'garuberk',
+    'soldiers island': 'soldiers', 'zio fort': 'ziofort', 'ladea tower': 'ladea', 'myst vale': 'myst',
+    'plate system': 'plate', 'rappy cave': 'rappy', 'strength tower': 'strength', 'vahal fort': 'vahal',
+    'weapon plant': 'weapon', 'wreckage': 'wreckage'
+};
+
+function swapsActive() {
+    return !!(spoilerData && spoilerData.entrances && Object.keys(spoilerData.entrances).length);
+}
+
+// The pin of the place this pin's entrance leads to (itself when nothing is swapped)
+function swapDest(id) {
+    if (!swapsActive()) return id;
+    const name = Object.keys(SWAP_PINS).find(n => SWAP_PINS[n] === id);
+    const dest = name && spoilerData.entrances[name];
+    return (dest && SWAP_PINS[dest]) || id;
+}
+
+// Is this pin an entrance in the loaded seed's swaps (swapped or not)?
+function isSwapEntrance(id) {
+    if (!swapsActive()) return false;
+    const name = Object.keys(SWAP_PINS).find(n => SWAP_PINS[n] === id);
+    return !!(name && spoilerData.entrances[name]);
+}
+
+// Been to the place yet? Its visit, boss/event or any chest seen; remembered until RESET or a new seed
+function placeSeen(id) {
+    let seen = {};
+    try { seen = JSON.parse(localStorage.getItem('psiv_swap_seen')) || {}; } catch (err) {}
+    if (seen[id]) return true;
+    const keys = [AUTO_CLEAR[id], ...(locationChestRegistry[id] || []), TWO_ZONE_PINS[id]].filter(Boolean);
+    if (!keys.some(k => state[k] === true)) return false;
+    seen[id] = true;
+    localStorage.setItem('psiv_swap_seen', JSON.stringify(seen));
+    return true;
+}
+
+// A seed with swaps turns Retrance Mode on, one without turns it off (the button still toggles it)
+function applyRetraceForSeed() {
+    const on = swapsActive();
+    document.body.classList.toggle('show-retrace', on);
+    const btn = document.querySelector('button[onclick*="toggleRetraceMode"]');
+    if (btn) btn.classList.toggle('retrace-active', on);
+}
 
 // Two-zone pins: the boss (its key in autoClearMapping) greys the inside and leaves a green ring; the key item chest
 // greys the whole pin. The number still counts the chests left.
@@ -1337,25 +1414,15 @@ function render() {
     locsCont.style.gridTemplateColumns = '1fr 1fr';
     locationsData.forEach(loc => {
         const container = document.createElement('div');
-        const autoClearMapping = {
-            'silence': 'Silence_Cleared', 'aiedo': 'Aiedo_Cleared', 'strength': 'Strength_Cleared', 'hanger': 'Hanger_Cleared',
-            'kadary': "Kadary_Cleared", 'ziofort': "ZiosFort_Cleared", 'nurvus': "Nurvus_Cleared", 'mile': "Mile_Cleared",
-            'edge': "TheEdge_Cleared", 'piata': "Piata_Cleared", 'birth': "BirthValley_Cleared", 'bio': "BioPlant_Cleared",
-            'wreckage': "Wreckage_Cleared", 'vahal': "VahalFort_Cleared", 'molcum': "Molcum_Cleared", 'valley': "ValleyMaze_Cleared",
-            'tonoe': "Tonoe_Cleared", 'soldiers': "SoldiersIsland_Cleared", 'monsen': "Monsen_Cleared", 'plate': "PlateSystem_Cleared",
-            'ladea': "LadeaTower_Cleared", 'rappy': "RappyCave_Cleared", 'zelan': "Zelan_Cleared", 'myst': "MystVale_Cleared",
-            'climate': "ClimateControl_Cleared", 'reshel': "Reshel_Cleared", 'garuberk': "GaruberkTower_Cleared",
-            'esper': "EsperMansion_Cleared", 'gumbious': "GumbiousTemple_Cleared", 'weapon': "WeaponPlant_Cleared",
-            'courage': "TowerofCourage_Cleared", 'anger': "TowerofAnger_Cleared", 'kuran': "Kuran_Cleared",
-            'air_castle': "AirCastle_Cleared", 'passageway': "Passageway_Cleared", 'zelan_space': "Zelan_Cleared",
-            'air_castle_basement': "AirCastleBasement_Cleared", 'retrace-nalya': 'Nalya_Entered',
-            'retrace-uzo': 'Uzo_Entered', 'retrace-torinco': 'Torinco_Entered',
-            'retrace-termi': 'Termi_Entered', 'retrace-krup': 'Krup_Entered',
-            'retrace-ryuon': 'Ryuon_Entered', 'retrace-raja': 'Raja_Entered',
-            'retrace-zosa': 'Zosa_Entered', 'retrace-meese': 'Meese_Entered',
-            'retrace-jut': 'Jut_Entered'
-        };
-        const autoKey = autoClearMapping[loc.id];
+        const autoClearMapping = AUTO_CLEAR;
+        const src = swapDest(loc.id);
+        const autoKey = (src === loc.id || placeSeen(src)) ? autoClearMapping[src] : null;
+        // Shuffled entrances: once you've been where this entrance leads, its note says so (an empty note only)
+        if (isSwapEntrance(loc.id) && !locState[loc.id] && placeSeen(src)) {
+            const name = Object.keys(SWAP_PINS).find(n => SWAP_PINS[n] === loc.id);
+            locState[loc.id] = 'Actually ' + spoilerData.entrances[name].replace(/\b\w/g, c => c.toUpperCase());
+            localStorage.setItem('ps4_locations', JSON.stringify(locState));
+        }
         const isAutoCleared = autoKey ? state[autoKey] === true : false;
         const isRetrance = loc.isRetrance === true;
         container.className = `loc-container loc-${loc.planet} ${isAutoCleared ? 'auto-cleared' : ''} ${isRetrance ? 'retrace-only' : ''}`;
@@ -1393,29 +1460,16 @@ function switchMap(target, btn) {
         
         locationsData.filter(l => l.planet === p).forEach(l => {
             const pin = document.createElement('div');
-            const autoClearMapping = { 
-                'silence': 'Silence_Cleared', 'aiedo': 'Aiedo_Cleared', 'strength': 'Strength_Cleared', 'hanger': 'Hanger_Cleared',
-                'kadary': "Kadary_Cleared", 'ziofort': "ZiosFort_Cleared", 'nurvus': "Nurvus_Cleared", 'mile': "Mile_Cleared",
-                'edge': "TheEdge_Cleared", 'piata': "Piata_Cleared", 'birth': "BirthValley_Cleared", 'bio': "BioPlant_Cleared",
-                'wreckage': "Wreckage_Cleared", 'vahal': "VahalFort_Cleared", 'molcum': "Molcum_Cleared", 'valley': "ValleyMaze_Cleared",
-                'tonoe': "Tonoe_Cleared", 'soldiers': "SoldiersIsland_Cleared", 'monsen': "Monsen_Cleared", 'plate': "PlateSystem_Cleared",
-                'ladea': "LadeaTower_Cleared", 'rappy': "RappyCave_Cleared", 'zelan': "Zelan_Cleared", 'myst': "MystVale_Cleared",
-                'climate': "ClimateControl_Cleared", 'reshel': "Reshel_Cleared", 'garuberk': "GaruberkTower_Cleared",
-                'esper': "EsperMansion_Cleared", 'gumbious': "GumbiousTemple_Cleared", 'weapon': "WeaponPlant_Cleared",
-                'courage': "TowerofCourage_Cleared", 'anger': "TowerofAnger_Cleared", 'kuran': "Kuran_Cleared",
-                'air_castle': "AirCastle_Cleared", 'passageway': "Passageway_Cleared", 'zelan_space': "Zelan_Cleared",
-                'air_castle_basement': "AirCastleBasement_Cleared", 'retrace-nalya': 'Nalya_Entered',
-                'retrace-uzo': 'Uzo_Entered', 'retrace-torinco': 'Torinco_Entered',
-                'retrace-termi': 'Termi_Entered', 'retrace-krup': 'Krup_Entered',
-                'retrace-ryuon': 'Ryuon_Entered', 'retrace-raja': 'Raja_Entered',
-                'retrace-zosa': 'Zosa_Entered', 'retrace-meese': 'Meese_Entered',
-                'retrace-jut': 'Jut_Entered'
-            };
-            const autoKey = autoClearMapping[l.id];
+            const autoClearMapping = AUTO_CLEAR;
+            const src = swapDest(l.id);                     // the place this entrance leads to
+            const srcLoc = locationsData.find(x => x.id === src) || l;
+            const swapped = src !== l.id;
+            const seen = !swapped || placeSeen(src);
+            const autoKey = seen ? autoClearMapping[src] : null;
             const isAutoCleared = autoKey ? (state[autoKey] === true) : false;
             // Two-zone pins: the boss only greys the inside; the key item chest greys it all
-            const twoZone = l.id in TWO_ZONE_PINS;
-            const isCleared = clearedLocs[l.id] || (twoZone ? state[TWO_ZONE_PINS[l.id]] === true : isAutoCleared);
+            const twoZone = seen && src in TWO_ZONE_PINS;
+            const isCleared = clearedLocs[l.id] || (twoZone ? state[TWO_ZONE_PINS[src]] === true : isAutoCleared);
             const isAccessible = checkLogic(l);
             const isRetrance = l.isRetrance === true;
 
@@ -1435,12 +1489,14 @@ function switchMap(target, btn) {
             const pinSize = target === 'all' ? 'pin-sm' : 'pin-lg';
             pin.className = `map-pin ${logicClass} ${isRetrance ? 'retrace-only' : ''} ${pinSize}`;
 
-            if (!l.isRetrance && l.totalChests > 0) {
-                const associatedChests = locationChestRegistry[l.id];
+            if (swapped && !seen) {
+                pin.innerText = "?";
+            } else if (!srcLoc.isRetrance && srcLoc.totalChests > 0) {
+                const associatedChests = locationChestRegistry[src];
                 if (associatedChests) {
                     let openedCount = 0;
                     associatedChests.forEach(key => { if (state[key] === true) openedCount++; });
-                    let remaining = l.totalChests - openedCount;
+                    let remaining = srcLoc.totalChests - openedCount;
                     if (remaining <= 0) {
                         pin.innerText = "✓";
                         logicClass = 'cleared';
@@ -1448,7 +1504,7 @@ function switchMap(target, btn) {
                         pin.innerText = remaining;
                     }
                 } else {
-                    pin.innerText = l.totalChests;
+                    pin.innerText = srcLoc.totalChests;
                 }
             }
             pin.style.left = `${(l.x / dim.w) * 100}%`; 
@@ -1464,10 +1520,12 @@ function switchMap(target, btn) {
             if (l.either) reqParts.push(`Requirements: Either: ${l.either.join(' or ')}`);
             let requirementsString = reqParts.length > 0 ? reqParts.join(' | ') : 'No Requirements';
 
-            let chestInfo = l.totalChests ? `Chests: ${l.totalChests}` : "";
+            let chestInfo = swapped ? (seen ? `Leads to: ${srcLoc.title}` + (srcLoc.totalChests ? `\nChests: ${srcLoc.totalChests}` : "")
+                                            : "Leads to: ? (not been in yet)")
+                                    : (l.totalChests ? `Chests: ${l.totalChests}` : "");
 
             if (isRetranceModeActive) {
-                tooltipText = `ACTUALLY: ${userNote || "???"}`;
+                tooltipText = `ACTUALLY: ${userNote.replace(/^actually:?\s*/i, '') || "???"}`;
                 if (chestInfo) tooltipText += `\n${chestInfo}`;
                 if (reqParts.length > 0) tooltipText += `\n(${requirementsString})`;
             } else {
@@ -1829,6 +1887,7 @@ async function resetTracker() {
     localStorage.removeItem('ps4_locations');
     localStorage.removeItem('ps4_cleared');
     localStorage.removeItem('ps4_objectives');
+    localStorage.removeItem('psiv_swap_seen');
 
     Object.keys(localStorage).forEach(k => {
         if (k.startsWith('persistent_')) {
@@ -1866,6 +1925,7 @@ window.onload = () => {
     }
 
     if (spoilerData) {
+        applyRetraceForSeed();
         updateSeedDisplay();
         const hasLinkedObjs = Object.values(objState).some(o => o && o.clearedKey);
         if (!hasLinkedObjs && spoilerData.objectives && spoilerData.objectives.length > 0) {

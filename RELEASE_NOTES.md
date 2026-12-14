@@ -6,6 +6,11 @@ Auto-tracker for the Phantasy Star IV "Profound Distortion" randomizer, for BizH
   stops the moment the final boss drops to 0 HP, overkill included.
 - **Reshel and Weapon Plant are checked off when their boss dies**, not as soon as the fight starts. Works with
   randomized bosses.
+- **Shuffled entrances (re-entrance seeds).** Load a seed whose spoiler log has Location Swaps and Retrance Mode turns
+  on by itself. Each pin is an entrance on the world map: it shows **?** until you've been where it leads, then that
+  place's chests, boss and visit. If the Meese entrance leads into Ryuon, walking into Ryuon greys Meese's pin, and a
+  pin's tooltip and its note in the Locations list say where it leads once you know (a note you typed is kept). A place counts as found when you stand in it (the 10 re-entrance
+  towns) or its first chest, boss or event registers. Zema is the Bio-Plant pin, Tyler the Tyler/Hangar pin.
 - **The tracker follows your save.** Load an older save and everything that save hasn't done unchecks again: chests,
   dungeons, bosses and the objectives they tick. Load the later save and it all comes back. Closing the emulator or
   sitting at the title screen keeps what was shown. Re-entrance towns are the exception: they're checked when you
