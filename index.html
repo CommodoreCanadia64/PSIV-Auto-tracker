@@ -367,9 +367,28 @@ body {
 
 .retrace-only { display: none !important; }
 body.show-retrace .retrace-only { display: block !important; }
-body.show-retrace div.retrace-only.loc-container { display: flex !important; }
 body.show-retrace .map-pin.retrace-only { display: flex !important; }   /* pins centre their number like the others */
 .retrace-active { background: #7b1fa2 !important; border-color: #e040fb !important; box-shadow: 0 0 10px #7b1fa2; }
+/* Retrance Mode: a badge beside a pin says where its entrance really leads */
+.pin-badge {
+    position: absolute; z-index: 11; pointer-events: none; white-space: nowrap;
+    background: #000; border: 1px solid var(--accent); border-radius: 3px;
+    color: #fff; font: bold 10px/1 Arial, sans-serif; padding: 2px 3px; text-transform: uppercase;
+}
+.pin-badge.badge-lg { font-size: 12px; }
+/* Zio's Fort + Nurvus: one pin split in two halves, each with its own colour */
+.map-pin.pin-capsule { width: auto !important; border-radius: 9px; overflow: hidden; background: #000; gap: 2px;
+    align-items: stretch; padding: 0; }
+.map-pin.pin-capsule.pin-lg { border-radius: 13px; }
+.cap-half { display: flex; align-items: center; justify-content: center; min-width: 12px; padding: 0 3px; color: #000; }
+.pin-lg .cap-half { min-width: 17px; padding: 0 5px; }
+.cap-half.accessible { background: var(--pin-ready); }
+.cap-half.locked { background: var(--locked); color: #fff; }
+.cap-half.orange { background: #ff7b00; }
+.cap-half.cleared, .cap-half.boss-done { background: gray; }
+.pin-leader { position: absolute; height: 2px; margin-top: -1px; background: var(--accent); transform-origin: 0 50%;
+    pointer-events: none; z-index: 9; box-shadow: 0 0 2px #000; }
+body.show-retrace .pin-badge.retrace-only, body.show-retrace .pin-leader.retrace-only { display: block !important; }
 
 .map-pin {
     position: absolute;
@@ -508,7 +527,6 @@ body.show-retrace .map-pin.retrace-only { display: flex !important; }   /* pins 
     box-shadow: 0 0 8px rgba(0, 229, 255, 0.3);
 }
 
-.locations-panel { flex: 1 1 auto !important; width: auto; resize: none; }
 h3 { margin-top: 0; border-bottom: 1px solid var(--border); padding-bottom: 5px; font-size: 0.9em; color: #aaa; }
 
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 4px; }
@@ -602,50 +620,6 @@ h3 { margin-top: 0; border-bottom: 1px solid var(--border); padding-bottom: 5px;
     display: none !important;
 }
 
-#grid-locations { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-
-.loc-container {
-    background: rgba(255, 255, 255, 0.03) !important;
-    backdrop-filter: blur(5px);
-    -webkit-backdrop-filter: blur(5px);
-    display: flex; 
-    flex-direction: column; 
-    gap: 2px; 
-    padding: 6px; 
-    border-radius: 4px; 
-    transition: all 0.2s ease;
-    margin-bottom: 4px;
-}
-
-.loc-container:hover {
-    background: rgba(0, 229, 255, 0.05) !important;
-    border-color: rgba(0, 229, 255, 0.3) !important;
-    transform: translateX(1px);
-}
-
-.loc-title { 
-    font-size: 14px; 
-    color: #acabab; 
-    font-weight: bold; 
-    text-transform: uppercase; 
-}
-
-.loc-input {
-    background: #000;
-    border: 1px solid #444;
-    color: var(--accent); 
-    padding: 2px 4px;
-    font-size: 14px;
-    outline: none;
-    height: 24px;
-    text-shadow: 0 0 5px rgba(0, 229, 255, 0.3);
-}
-
-.loc-input::placeholder {
-    color: #555;
-    text-shadow: none;
-}
-
 .timer-container { display: flex; align-items: center; gap: 10px; background: #111; padding: 4px 12px; border: 1px solid #333; border-radius: 10px; }
 #timer-display { font-size: 18px; color: var(--accent); font-weight: bold; min-width: 90px; text-align: center; }
 .timer-btn { background: #333; color: #fff; border: 1px solid #555; cursor: pointer; font-size: 10px; padding: 2px 8px; border-radius: 4px; }
@@ -678,6 +652,25 @@ h3 { margin-top: 0; border-bottom: 1px solid var(--border); padding-bottom: 5px;
     text-overflow: ellipsis;
     max-width: 120px;
 }
+/* Layout: maps on the left fill the window (sized by fitMaps), Items and Objectives in a column on the right */
+.main-row { flex: 1 1 auto; min-height: 0; display: flex; gap: 12px; }
+#map-resizer-wrap { flex: 1 1 auto; min-width: 0; height: auto; margin-bottom: 0; padding: 10px; }
+#maps-container { grid-template-columns: repeat(2, var(--map-w, 400px)); gap: 10px; align-content: center; }
+.map-box { box-sizing: border-box; width: var(--map-w, 400px) !important; height: var(--map-h, 250px) !important; }
+#maps-container.single-view .map-box { width: var(--map-w, 800px) !important; height: var(--map-h, 500px) !important; max-width: none; }
+#side-panels { flex: 0 0 auto; width: var(--side-w, 330px); flex-direction: column; position: relative; min-width: 220px; }
+#side-panels .panel { width: auto; flex: 0 0 auto; }
+#side-panels .panel:last-child { flex: 1 1 auto; }
+#side-panels .grid { grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); }
+#side-panels .item { width: 52px; height: 58px; }
+#side-panels .item img { width: 36px; height: 36px; }
+#side-panels .obj-container { width: 100% !important; }
+#side-panels .obj-input { font-size: 16px; padding: 4px 10px; }
+#side-panels .objectives-grid { gap: 4px; }
+#side-panels .counter { bottom: 18px; }
+#side-resize { position: absolute; left: -9px; top: 0; width: 6px; height: 100%; cursor: ew-resize; z-index: 100;
+    border-radius: 3px; background: rgba(0, 229, 255, 0.08); }
+#side-resize:hover { background: rgba(0, 229, 255, 0.3); }
     </style>
 </head>
 
@@ -726,11 +719,12 @@ h3 { margin-top: 0; border-bottom: 1px solid var(--border); padding-bottom: 5px;
          opacity:0.8;pointer-events:none;user-select:none"></div>
     </div>
 
+    <div class="main-row">
         <div id="map-resizer-wrap">
         <div id="maps-container"></div>
     </div>
 
-        <div class="bottom-panels">
+        <div class="bottom-panels" id="side-panels">
         <div class="panel">
             <h3>Items</h3>
         <div id="grid-items" class="grid"></div>
@@ -742,11 +736,8 @@ h3 { margin-top: 0; border-bottom: 1px solid var(--border); padding-bottom: 5px;
             </div>
         <div id="objectives-container" class="objectives-grid"></div>
     </div>
-        <div class="panel locations-panel">
-            <h3>Locations</h3>
-        <div id="grid-locations" class="grid" style="grid-template-columns: 1fr;"></div>
-    </div>
 </div>
+    </div>
 
     <script>
 
@@ -1190,12 +1181,31 @@ function isSwapEntrance(id) {
     return !!(name && spoilerData.entrances[name]);
 }
 
+// Standing anywhere in a place (the game's map number, read by the relay) marks it visited: pin -> its flags
+const ENTERED = {
+    'aiedo': ['Aiedo_Entered'], 'bio': ['BioPlant_Entered'], 'birth': ['Zema_Entered', 'BirthValley_Entered'],
+    'kadary': ['Kadary_Entered'], 'retrace-krup': ['Krup_Entered'], 'ladea': ['Ladea_Entered'], 'mile': ['Mile_Entered'],
+    'molcum': ['Molcum_Entered'], 'monsen': ['Monsen_Entered'], 'retrace-nalya': ['Nalya_Entered'],
+    'nurvus': ['Nurvus_Entered'], 'passageway': ['Passageway_Entered'], 'piata': ['Piata_Entered'],
+    'plate': ['Plate_Entered'], 'rappy': ['Rappy_Entered'], 'soldiers': ['Soldiers_Entered'],
+    'retrace-termi': ['Termi_Entered'], 'edge': ['Edge_Entered'], 'tonoe': ['Tonoe_Entered'],
+    'retrace-torinco': ['Torinco_Entered'], 'retrace-uzo': ['Uzo_Entered'], 'vahal': ['Vahal_Entered'],
+    'valley': ['ValleyMaze_Entered'], 'wreckage': ['Wreckage_Entered'], 'zelan_space': ['Zelan_Entered'],
+    'ziofort': ['ZioFort_Entered'], 'climate': ['Climate_Entered'], 'esper': ['Esper_Entered'],
+    'garuberk': ['Garuberk_Entered'], 'gumbious': ['Gumbious_Entered'], 'retrace-jut': ['Jut_Entered'],
+    'retrace-meese': ['Meese_Entered'], 'myst': ['Myst_Entered'], 'retrace-raja': ['Raja_Entered'],
+    'reshel': ['Reshel_Entered'], 'retrace-ryuon': ['Ryuon_Entered'], 'hanger': ['Tyler_Entered'],
+    'weapon': ['WeaponPlant_Entered'], 'retrace-zosa': ['Zosa_Entered'], 'silence': ['Silence_Entered'],
+    'anger': ['Anger_Entered'], 'courage': ['Courage_Entered'], 'strength': ['Strength_Entered'],
+    'air_castle': ['AirCastle_Entered'], 'air_castle_basement': ['AirCastleBasement_Entered'], 'kuran': ['Kuran_Entered']
+};
+
 // Been to the place yet? Its visit, boss/event or any chest seen; remembered until RESET or a new seed
 function placeSeen(id) {
     let seen = {};
     try { seen = JSON.parse(localStorage.getItem('psiv_swap_seen')) || {}; } catch (err) {}
     if (seen[id]) return true;
-    const keys = [AUTO_CLEAR[id], ...(locationChestRegistry[id] || []), TWO_ZONE_PINS[id]].filter(Boolean);
+    const keys = [AUTO_CLEAR[id], ...(locationChestRegistry[id] || []), TWO_ZONE_PINS[id], ...(ENTERED[id] || [])].filter(Boolean);
     if (!keys.some(k => state[k] === true)) return false;
     seen[id] = true;
     localStorage.setItem('psiv_swap_seen', JSON.stringify(seen));
@@ -1208,28 +1218,52 @@ function applyRetraceForSeed() {
     document.body.classList.toggle('show-retrace', on);
     const btn = document.querySelector('button[onclick*="toggleRetraceMode"]');
     if (btn) btn.classList.toggle('retrace-active', on);
+    spreadAll();
 }
 
 // Two-zone pins: the boss (its key in autoClearMapping) greys the inside and leaves a green ring; the key item chest
 // greys the whole pin. The number still counts the chests left.
 const TWO_ZONE_PINS = { "weapon": "WeaponPlant_Chest_75" };
 
+// One handle on the column's left edge sets its width (kept); the maps refit
 function initResizeHandles() {
-    document.querySelectorAll('.panel').forEach(panel => {
-        const handle = document.createElement('div');
-        handle.className = 'resize-handle';
-        panel.appendChild(handle);
-        handle.addEventListener('mousedown', (e) => {
-            e.preventDefault();
-            const startX = e.clientX;
-            const startWidth = panel.offsetWidth;
-            const onMove = (e) => { panel.style.width = `${Math.max(150, startWidth + (e.clientX - startX))}px`; };
-            const onUp = () => { document.removeEventListener('mousemove', onMove); document.removeEventListener('mouseup', onUp); };
-            document.addEventListener('mousemove', onMove);
-            document.addEventListener('mouseup', onUp);
-        });
+    const side = document.getElementById('side-panels');
+    const saved = parseInt(localStorage.getItem('psiv_side_w'));
+    if (saved) side.style.setProperty('--side-w', saved + 'px');
+    const handle = document.createElement('div');
+    handle.id = 'side-resize';
+    side.appendChild(handle);
+    handle.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        const startX = e.clientX, startWidth = side.offsetWidth;
+        const onMove = (e) => {
+            const w = Math.max(220, Math.min(700, startWidth - (e.clientX - startX)));
+            side.style.setProperty('--side-w', w + 'px');
+            localStorage.setItem('psiv_side_w', w);
+        };
+        const onUp = () => { document.removeEventListener('mousemove', onMove); document.removeEventListener('mouseup', onUp); };
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('mouseup', onUp);
     });
 }
+
+// Maps keep their 1.6 shape and grow to fill the space they have: 2 x 2 for All Planets, one big one otherwise
+function fitMaps() {
+    const wrap = document.getElementById('map-resizer-wrap');
+    const cont = document.getElementById('maps-container');
+    if (!wrap || !cont) return;
+    const W = wrap.clientWidth - 26, H = wrap.clientHeight - 26, gap = 10;   // padding, borders
+    const single = cont.classList.contains('single-view');
+    const w = single ? Math.min(W, H * 1.6) : Math.min((W - gap) / 2, (H - gap) / 2 * 1.6);
+    cont.style.setProperty('--map-w', Math.floor(w) + 'px');
+    cont.style.setProperty('--map-h', Math.floor(w / 1.6) + 'px');
+    spreadAll();
+}
+window.addEventListener('DOMContentLoaded', () => {
+    const wrap = document.getElementById('map-resizer-wrap');
+    if (wrap && window.ResizeObserver) new ResizeObserver(fitMaps).observe(wrap);
+    fitMaps();
+});
 
 function applyCustomBg(input) {
     if (input.files && input.files[0]) {
@@ -1370,8 +1404,7 @@ function checkLogic(loc) {
 
 function render() {
     const itemsCont = document.getElementById('grid-items');
-    const locsCont = document.getElementById('grid-locations');
-    if (!itemsCont || !locsCont) return;
+    if (!itemsCont) return;
 
     itemsCont.innerHTML = '';
     itemsData.forEach(item => {
@@ -1411,35 +1444,17 @@ function render() {
         itemsCont.appendChild(div);
     });
 
-    locsCont.innerHTML = '';
-    locsCont.style.gridTemplateColumns = '1fr 1fr';
-    locationsData.forEach(loc => {
-        const container = document.createElement('div');
-        const autoClearMapping = AUTO_CLEAR;
-        const src = swapDest(loc.id);
-        const autoKey = (!isSwapEntrance(loc.id) || placeSeen(src)) ? autoClearMapping[src] : null;
-        // Shuffled entrances: once you've been where this entrance leads, its note says so (an empty note only)
-        if (isSwapEntrance(loc.id) && !locState[loc.id] && placeSeen(src)) {
-            const name = Object.keys(SWAP_PINS).find(n => SWAP_PINS[n] === loc.id);
-            locState[loc.id] = 'Actually ' + spoilerData.entrances[name].replace(/\b\w/g, c => c.toUpperCase());
-            localStorage.setItem('ps4_locations', JSON.stringify(locState));
-        }
-        const isAutoCleared = autoKey ? state[autoKey] === true : false;
-        const isRetrance = loc.isRetrance === true;
-        container.className = `loc-container loc-${loc.planet} ${isAutoCleared ? 'auto-cleared' : ''} ${isRetrance ? 'retrace-only' : ''}`;
-        const title = document.createElement('div');
-        title.className = 'loc-title';
-        title.innerHTML = loc.title + (isAutoCleared ? ' <span style="color: red;">(DONE)</span>' : '');
-        const input = document.createElement('input');
-        input.className = 'loc-input';
-        input.id = `loc-${loc.id}`;
-        input.value = locState[loc.id] || '';
-        input.placeholder = isRetrance ? 'Notes...' : (isAutoCleared ? 'Cleared' : 'Notes...');
-        input.oninput = () => saveLocations();
-        container.appendChild(title);
-        container.appendChild(input);
-        locsCont.appendChild(container);
-    });
+}
+
+// Where a pin's entrance really leads, for its Retrance badge: the seed's swap once you've been there, else what
+// you typed for it (right-click the pin), else nothing
+function shortName(title) { return title.replace(' - Retrance', '').replace('Tyler/Hangar', 'Tyler'); }
+function retranceLabel(id) {
+    if (isSwapEntrance(id)) {
+        const src = swapDest(id);
+        if (placeSeen(src)) return shortName((locationsData.find(x => x.id === src) || {}).title || src);
+    }
+    return (locState[id] || '').replace(/^actually:?\s*/i, '').trim();
 }
 
 function switchMap(target, btn) {
@@ -1447,6 +1462,7 @@ function switchMap(target, btn) {
     if (!container) return;
     container.innerHTML = '';
     target === 'all' ? container.classList.remove('single-view') : container.classList.add('single-view');
+    fitMaps();
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
     if(btn) btn.classList.add('active');
     const planets = target === 'all' ? ['dezolis', 'motavia', 'rykros', 'space'] : [target];
@@ -1460,6 +1476,7 @@ function switchMap(target, btn) {
         container.appendChild(box);
         
         locationsData.filter(l => l.planet === p).forEach(l => {
+            if (Object.values(RIDERS).includes(l.id)) return;      // drawn as a tag on its host's pin
             const pin = document.createElement('div');
             const autoClearMapping = AUTO_CLEAR;
             const src = swapDest(l.id);                     // the place this entrance leads to
@@ -1508,11 +1525,9 @@ function switchMap(target, btn) {
                     pin.innerText = srcLoc.totalChests;
                 }
             }
-            pin.style.left = `${(l.x / dim.w) * 100}%`; 
-            pin.style.top = `${(l.y / dim.h) * 100}%`;
 
             let tooltipText = "";
-            const userNote = locState[l.id] || "";
+            const userNote = retranceLabel(l.id);
             const isRetranceModeActive = document.body.classList.contains('show-retrace');
 
             let reqParts = [];
@@ -1526,7 +1541,7 @@ function switchMap(target, btn) {
                                     : (l.totalChests ? `Chests: ${l.totalChests}` : "");
 
             if (isRetranceModeActive) {
-                tooltipText = `ACTUALLY: ${userNote.replace(/^actually:?\s*/i, '') || "???"}`;
+                tooltipText = `ACTUALLY: ${userNote || "???"}`;
                 if (chestInfo) tooltipText += `\n${chestInfo}`;
                 if (reqParts.length > 0) tooltipText += `\n(${requirementsString})`;
             } else {
@@ -1557,10 +1572,135 @@ function switchMap(target, btn) {
                 localStorage.setItem('ps4_cleared', JSON.stringify(clearedLocs));
                 switchMap(target, btn);
             };
+            // Right-click in Retrance Mode: type where this entrance leads (for seeds without a spoiler log)
+            pin.oncontextmenu = (e) => {
+                e.preventDefault();
+                if (!document.body.classList.contains('show-retrace')) return;
+                const typed = prompt(`Where does ${l.title} lead? (empty clears it)`, locState[l.id] || '');
+                if (typed === null) return;
+                locState[l.id] = typed.trim();
+                localStorage.setItem('ps4_locations', JSON.stringify(locState));
+                switchMap(target, btn);
+            };
             box.appendChild(pin);
+            const label = retranceLabel(l.id);
+            if (label) {
+                const badge = document.createElement('span');
+                badge.className = `pin-badge retrace-only ${target === 'all' ? '' : 'badge-lg'}`;
+                badge.textContent = label;
+                box.appendChild(badge);
+                pin._badge = badge;
+            }
+            pin.dataset.x = l.x / dim.w;
+            pin.dataset.y = l.y / dim.h;
+            if (seen && RIDERS[src]) makeCapsule(pin, RIDERS[src], isAccessible, target, btn);
         });
+        spreadPins(box);
     });
 }
+
+// Places reached from inside another: Nurvus is inside Zio's Fort (and needs the Psycho Wand). They share one pin,
+// split in two: the left half is Zio's Fort (its chests, its colour, click it as before), the right half is Nurvus
+// ("N5": its own chests, red until you have the wand, its own click). On a shuffled seed the pin is the entrance that
+// really leads to Zio's Fort, once that's been found.
+const RIDERS = { 'ziofort': 'nurvus' };     // host place -> place inside it
+const RIDER_TAGS = { 'nurvus': 'N' };
+
+function makeCapsule(pin, id, hostAccessible, target, btn) {
+    const host = document.createElement('span');
+    const hostState = ['cleared', 'boss-done', 'orange', 'accessible', 'locked'].find(c => pin.classList.contains(c)) || 'locked';
+    host.className = `cap-half ${hostState}`;
+    host.textContent = pin.innerText || '';
+    const loc = locationsData.find(x => x.id === id);
+    const opened = (locationChestRegistry[id] || []).filter(k => state[k] === true).length;
+    const left = loc.totalChests - opened;
+    const done = clearedLocs[id] || state[AUTO_CLEAR[id]] === true || left <= 0;
+    const open = hostAccessible && checkLogic(loc);
+    const inner = document.createElement('span');
+    inner.className = `cap-half cap-inner ${done ? 'cleared' : (open ? 'accessible' : 'locked')}`;
+    inner.textContent = RIDER_TAGS[id] + (left <= 0 ? '✓' : left);
+    let tip = `${loc.title} (inside Zio's Fort)\nChests: ${loc.totalChests}\nRequirements: ${loc.req}`;
+    const boss = spoilerData && spoilerData.bosses && spoilerData.bosses[loc.title.toLowerCase()];
+    if (boss) tip += `\nBoss: ${boss}`;
+    inner.title = tip;
+    inner.onclick = (e) => {
+        e.stopPropagation();
+        if (!open && !done) return;
+        clearedLocs[id] = !clearedLocs[id];
+        localStorage.setItem('ps4_cleared', JSON.stringify(clearedLocs));
+        switchMap(target, btn);
+    };
+    pin.classList.remove('cleared', 'boss-done', 'orange', 'accessible', 'locked');
+    pin.classList.add('pin-capsule');
+    pin.textContent = '';
+    pin.appendChild(host);
+    pin.appendChild(inner);
+}
+
+// Retrance badges: pins stay on their real spots; each badge takes the nearest clear spot around its pin (no badge
+// or pin under it) and, when that's out from the pin, a short line points back to it. Runs on every draw, resize and
+// Retrance toggle.
+function spreadPins(box) {
+    box.querySelectorAll('.pin-leader').forEach(e => e.remove());
+    const W = box.clientWidth, H = box.clientHeight;
+    if (!W || !H) return;
+    const pins = [...box.querySelectorAll('.map-pin')];
+    pins.forEach(p => { p.style.left = (p.dataset.x * 100) + '%'; p.style.top = (p.dataset.y * 100) + '%'; });
+    const shown = pins.filter(p => getComputedStyle(p).display !== 'none')
+        .map(p => ({ p, x: p.dataset.x * W, y: p.dataset.y * H, r: p.offsetHeight / 2, rw: p.offsetWidth / 2 }));
+    // Split pins: Zio's Fort's half sits on the real spot, the Nurvus half goes to the side with less under it
+    const boxOf = a => ({ x1: a.x - a.rw - 1, y1: a.y - a.r - 1, x2: a.x + a.rw + 1, y2: a.y + a.r + 1 });
+    const singles = shown.filter(a => !a.p.classList.contains('pin-capsule')).map(boxOf);
+    shown.filter(a => a.p.classList.contains('pin-capsule')).forEach(a => {
+        const shift = a.rw - a.p.firstChild.offsetWidth / 2;
+        const hits = [shift, -shift].map(sx => {
+            const b = boxOf({ ...a, x: a.x + sx });
+            return singles.reduce((n, t) => n + Math.max(0, Math.min(b.x2, t.x2) - Math.max(b.x1, t.x1)) *
+                                               Math.max(0, Math.min(b.y2, t.y2) - Math.max(b.y1, t.y1)), 0)
+                   + (b.x1 < 0 || b.x2 > W ? 1e6 : 0);
+        });
+        const sx = hits[1] < hits[0] - 0.5 ? -shift : shift;
+        a.p.style.flexDirection = sx < 0 ? 'row-reverse' : 'row';
+        a.x += sx;
+        a.p.style.left = a.x + 'px';
+    });
+    const taken = shown.map(boxOf);
+    const overlap = (x, y, w, h) => taken.reduce((n, t) => n + Math.max(0, Math.min(x + w, t.x2) - Math.max(x, t.x1)) *
+                                                            Math.max(0, Math.min(y + h, t.y2) - Math.max(y, t.y1)), 0);
+    const dirs = [[1, 0], [-1, 0], [0, -1], [0, 1], [0.8, -0.6], [-0.8, -0.6], [0.8, 0.6], [-0.8, 0.6]];
+    shown.forEach(a => {
+        const bd = a.p._badge;
+        if (!bd || getComputedStyle(bd).display === 'none') return;
+        const bw = bd.offsetWidth, bh = bd.offsetHeight, g = 3;
+        let best = null, bestHit = Infinity;
+        for (const out of [0, 10, 20, 32, 46, 62, 80]) {
+            for (const [dx, dy] of dirs) {
+                let x = a.x + dx * (a.rw + g + out + bw / 2) - bw / 2;
+                let y = a.y + dy * (a.r + g + out + bh / 2) - bh / 2;
+                x = Math.max(1, Math.min(W - bw - 1, x)); y = Math.max(1, Math.min(H - bh - 1, y));
+                const hit = overlap(x - 1, y - 1, bw + 2, bh + 2) + out * 0.5;   // nearer spots win a tie
+                if (hit < bestHit) { bestHit = hit; best = { x, y, out }; }
+            }
+            if (bestHit <= out * 0.5) break;                                     // a clear spot at this distance
+        }
+        bd.style.left = best.x + 'px';
+        bd.style.top = best.y + 'px';
+        taken.push({ x1: best.x, y1: best.y, x2: best.x + bw, y2: best.y + bh });
+        // Line from the pin to the nearest point of its badge, when the badge sits out from the pin
+        const nx = Math.max(best.x, Math.min(best.x + bw, a.x)), ny = Math.max(best.y, Math.min(best.y + bh, a.y));
+        const len = Math.hypot(nx - a.x, ny - a.y);
+        if (len > a.r + 1) {                                         // any gap gets a line
+            const line = document.createElement('div');
+            line.className = 'pin-leader retrace-only';
+            line.style.left = a.x + 'px';
+            line.style.top = a.y + 'px';
+            line.style.width = len + 'px';
+            line.style.transform = `rotate(${Math.atan2(ny - a.y, nx - a.x)}rad)`;
+            box.insertBefore(line, box.firstChild);
+        }
+    });
+}
+function spreadAll() { document.querySelectorAll('.map-box').forEach(spreadPins); }
 
 async function startAutotracker() {
     connectWebSocket();
@@ -1644,14 +1784,19 @@ function applyGameData(newData) {
     if (newData['Remote_Toggle'] === true) toggleTimer();
     if (newData['Remote_Reset'] === true) resetTimer();
     if (newData['Auto_Start'] === true) { resetTimer(); toggleTimer(); }    // a new game began
-    if (newData['Auto_Stop'] === true && isRunning) toggleTimer();           // the final boss fell
+    if (newData['Auto_Stop'] === true && isRunning) {                        // the final boss fell
+        toggleTimer();
+        // Stopped by the ending, which comes a few seconds after the final blow: count back to the blow
+        const ago = Number(newData['Auto_Stop_Ago']) || 0;
+        if (ago > 0) { elapsedTime = Math.max(0, elapsedTime - ago * 1000); showTimer(); }
+    }
 
     // The tracker mirrors the game: load an older save and what it hasn't done unchecks again. Only flags the relay
     // has read from a running game count; disconnected or at the title screen, the last ones stay.
     const fromGame = newData['Game_Read'] === true && newData['Emulator_Connected'] === true;
     let changed = false;
     for (const key in newData) {
-        if (key === 'Remote_Toggle' || key === 'Remote_Reset' || key === 'Auto_Start' || key === 'Auto_Stop') continue;
+        if (key === 'Remote_Toggle' || key === 'Remote_Reset' || key === 'Auto_Start' || key === 'Auto_Stop' || key === 'Auto_Stop_Ago') continue;
         if (!fromGame && key !== 'Emulator_Connected' && key !== 'Game_Read') continue;
         // Re-entrance towns: checked when you walk in, and they stay checked (randomized entrances)
         if (key.endsWith('_Entered')) {
@@ -1730,6 +1875,9 @@ function toggleTimer() {
 function resetTimer() { clearInterval(timerInterval); elapsedTime = 0; isRunning = false; document.getElementById('timer-display').innerText = '00:00:00'; document.getElementById('timer-toggle').innerText = 'START'; }
 function updateTimer() {
     elapsedTime = Date.now() - startTime;
+    showTimer();
+}
+function showTimer() {
     let h = String(Math.floor(elapsedTime / 3600000)).padStart(2, '0');
     let m = String(Math.floor((elapsedTime % 3600000) / 60000)).padStart(2, '0');
     let s = String(Math.floor((elapsedTime % 60000) / 1000)).padStart(2, '0');
@@ -1848,20 +1996,6 @@ function saveObjectives() {
     localStorage.setItem('ps4_objectives', JSON.stringify(objState));
 }
 
-function saveLocations() {
-    locationsData.forEach(loc => { 
-        const el = document.getElementById(`loc-${loc.id}`); 
-        if (el) locState[loc.id] = el.value; 
-    });
-    localStorage.setItem('ps4_locations', JSON.stringify(locState));
-    const activeTab = document.querySelector('.tab-btn.active');
-    if (activeTab) {
-        const txt = activeTab.innerText.toLowerCase();
-        const target = txt.includes('all') ? 'all' : (txt.includes('space') ? 'space' : txt);
-        switchMap(target, activeTab); 
-    }
-}
-
 async function resetTracker() {
     if (!confirm("Reset all progress? The loaded seed stays.")) {
         return;
@@ -1906,8 +2040,6 @@ async function resetTracker() {
     if (objCont) {
         objCont.classList.remove('ring-hunt-layout');
     }
-
-    document.querySelectorAll('.loc-input').forEach(i => i.value = '');
 
     populateObjectivesFromSpoiler();      // the seed stays loaded: its objectives come back, unticked
     updateSeedDisplay();

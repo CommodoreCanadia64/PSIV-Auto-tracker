@@ -2,6 +2,24 @@ Auto-tracker for the Phantasy Star IV "Profound Distortion" randomizer, for BizH
 
 ## New in v2.1.0 (beta)
 
+### New in beta8
+- **The Locations panel is gone; badges on the map instead.** In Retrance Mode a badge beside each pin says where
+  that entrance really leads, once you've been there. Badges never cover each other or other pins: in crowded spots
+  (west Motavia) they move out, with a short line back to their pin. Right-click a pin in Retrance Mode to type where
+  it leads yourself (seeds without a spoiler log).
+- **Bigger maps.** Items and Objectives moved to a column on the right; the maps fill the rest and grow with the
+  window. Drag the column's left edge to resize it.
+- **Zio's Fort and Nurvus are one pin**, split in two: Zio's Fort on one half, Nurvus (`N5`) on the other, each with
+  its own chest count, colour (Nurvus needs the Psycho Wand) and click. On a shuffled seed it moves with Zio's Fort.
+- **Shuffled entrances reveal the moment you step inside**, not when you open a chest: the tracker now reads the
+  game's own map number, so every town, house and dungeon floor is known. http://127.0.0.1:8080/status shows the
+  place you're in and every place you've visited.
+- **The timer stops on the frame the final boss dies** (as its death animation starts, the official timing).
+  `tracker.lua` now watches that fight every frame instead of every 6th, and RetroArch is checked about 60 times a
+  second during it. Beta7 could miss the kill and keep running.
+- **Update `tracker.lua` in BizHawk:** the app writes the new one next to itself; reload it in the Lua Console once.
+  An older `tracker.lua` still works, without the new map and timer reading.
+
 - **Timer starts and stops itself.** Starting a new game resets and starts the timer (loading a save doesn't); it
   stops the moment the final boss drops to 0 HP, overkill included.
 - **Reshel and Weapon Plant are checked off when their boss dies**, not as soon as the fight starts. Works with
@@ -9,7 +27,7 @@ Auto-tracker for the Phantasy Star IV "Profound Distortion" randomizer, for BizH
 - **Shuffled entrances (re-entrance seeds).** Load a seed whose spoiler log has Location Swaps and Retrance Mode turns
   on by itself. Each pin is an entrance on the world map: it shows **?** until you've been where it leads, then that
   place's chests, boss and visit. If the Meese entrance leads into Ryuon, walking into Ryuon greys Meese's pin, and a
-  pin's tooltip and its note in the Locations list say where it leads once you know (a note you typed is kept). A place counts as found when you stand in it (the 10 re-entrance
+  pin's tooltip and badge say where it leads once you know. A place counts as found when you stand in it (the 10 re-entrance
   towns) or its first chest, boss or event registers. Zema is the Birth Valley pin, Tyler the Tyler/Hangar pin.
 - **Entrances that lead to themselves show ? too**, so a number doesn't give away that one isn't swapped.
 - **Re-entrance pins centre their number** (the `?` sat to the left).

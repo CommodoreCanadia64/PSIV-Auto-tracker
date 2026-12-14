@@ -63,6 +63,10 @@ remote_toggle_latch = False
 remote_reset_latch  = False
 auto_start_latch    = False    # a new game began: the dashboard resets and starts its timer
 auto_stop_latch     = False    # the final boss fell: the dashboard stops its timer
+auto_stop_ago       = 0.0      # ...and takes this many seconds off it (the ending came after the final blow)
+last_event_index    = None     # the game's Event_Index, when tracker.lua sends it ($8021 = the ending is running)
+final_boss_alive_at = 0.0      # when Profound Darkness was last read standing
+run_stopped         = False    # the timer was already stopped for this run (kill or ending)
 
 last_sample_time    = 0.0
 last_lua_time       = 0.0     # when tracker.lua last sent a sample (BizHawk)
@@ -71,6 +75,10 @@ last_seen_parts     = []
 last_triggered_event = "None"
 reset_armed         = True
 last_map_pointer    = ""      # the map you're on, as the game reports it (for /status)
+last_map_index      = None    # the game's map number (Field_Map_Index), when tracker.lua sends it
+last_ending         = None     # was the last reading in the ending? (None: unknown yet)
+final_kills         = None     # tracker.lua's count of final boss deaths (None: not sent)
+last_final_kills    = None     # the count at the reading before
 game_read           = False   # flags below were read from a game since the last start/reset (the page mirrors them)
 warmup_until        = 0.0
 
@@ -86,6 +94,37 @@ REENTRANCE_MAP_POINTERS = {
     "C88E": "Meese_Entered",
     "F6F6": "Jut_Entered"
 }
+
+# Where you are, from the game's own map number (Field_Map_Index, 0xFFEC28; IDs from the PSIV disassembly,
+# ps4.constants.asm MapID_*). Every map of a place counts: its town, houses and shops, each dungeon floor. Standing in
+# one marks the place visited ("<Place>_Entered", kept by the page until RESET), so a shuffled entrance that leads there
+# shows what's behind it as soon as you step in, not only once a chest or boss registers. tracker.lua sends it after the
+# old map pointer ("PPPP:MMMM"); an older tracker.lua without it still has the 10 towns above.
+MAP_INDEX_PLACES = {
+    # Motavia
+    "Piata_Entered": [(0x10, 0x1C)], "Mile_Entered": [(0x1D, 0x23)], "Zema_Entered": [(0x24, 0x2A)],
+    "BirthValley_Entered": [(0x2B, 0x2C)], "Krup_Entered": [(0x39, 0x3F)], "Molcum_Entered": [(0x40, 0x40)],
+    "Tonoe_Entered": [(0x41, 0x4A)], "Nalya_Entered": [(0x4B, 0x53)], "Aiedo_Entered": [(0x54, 0x67)],
+    "Kadary_Entered": [(0x68, 0x72)], "Monsen_Entered": [(0x73, 0x7A)], "Termi_Entered": [(0x7B, 0x80)],
+    "Passageway_Entered": [(0x81, 0x81), (0xDA, 0xDB)], "ZioFort_Entered": [(0x82, 0x8B)],
+    "Ladea_Entered": [(0x8C, 0x91)], "Soldiers_Entered": [(0x92, 0x9A)], "ValleyMaze_Entered": [(0x9B, 0xA1), (0xD8, 0xD9)],
+    "BioPlant_Entered": [(0xA2, 0xAD)], "Wreckage_Entered": [(0xAE, 0xB6)], "Plate_Entered": [(0xBA, 0xBE)],
+    "Vahal_Entered": [(0xC8, 0xCB)], "Nurvus_Entered": [(0xCC, 0xD3), (0xD5, 0xD7)], "Uzo_Entered": [(0xE0, 0xE5)],
+    "Torinco_Entered": [(0xE6, 0xEB)], "Rappy_Entered": [(0xED, 0xED)], "Edge_Entered": [(0x100, 0x108)],
+    # Dezolis
+    "Climate_Entered": [(0xC0, 0xC3)], "WeaponPlant_Entered": [(0xC4, 0xC7)], "Tyler_Entered": [(0x120, 0x125), (0x15F, 0x15F)],
+    "Zosa_Entered": [(0x126, 0x12C)], "Meese_Entered": [(0x12D, 0x134)], "Jut_Entered": [(0x136, 0x143)],
+    "Ryuon_Entered": [(0x144, 0x14B)], "Raja_Entered": [(0x14C, 0x14C)], "Reshel_Entered": [(0x14D, 0x157)],
+    "Myst_Entered": [(0x158, 0x15E)], "Gumbious_Entered": [(0x160, 0x165)], "Esper_Entered": [(0x166, 0x16F)],
+    "Garuberk_Entered": [(0x199, 0x1A0)],
+    # Rykros
+    "Silence_Entered": [(0xF1, 0xF1)], "Strength_Entered": [(0xF2, 0xF6)], "Courage_Entered": [(0xF7, 0xFB)],
+    "Anger_Entered": [(0xFC, 0xFE)],
+    # Space
+    "AirCastle_Entered": [(0x170, 0x179), (0x17B, 0x184)], "AirCastleBasement_Entered": [(0x17A, 0x17A), (0x185, 0x18B)],
+    "Zelan_Entered": [(0x18C, 0x18E)], "Kuran_Entered": [(0x18F, 0x198)],
+}
+MAP_INDEX_TO_PLACE = {i: flag for flag, ranges in MAP_INDEX_PLACES.items() for lo, hi in ranges for i in range(lo, hi + 1)}
 
 
 if getattr(sys, "frozen", False):
@@ -142,7 +181,8 @@ def set_flag(key, new_value):
 
 
 def perform_reset():
-    global memory_stable_since, last_seen_parts, warmup_until, reset_armed, game_read
+    global memory_stable_since, last_seen_parts, warmup_until, reset_armed, game_read, run_stopped
+    run_stopped = False
     game_read = False
     memory_stable_since = None
     last_seen_parts = []
@@ -177,6 +217,7 @@ def broadcast_state():
         payload["Remote_Reset"]  = remote_reset_latch
         payload["Auto_Start"]    = auto_start_latch
         payload["Auto_Stop"]     = auto_stop_latch
+        payload["Auto_Stop_Ago"] = round(auto_stop_ago, 2) if auto_stop_latch else 0
         payload["Emulator_Connected"] = emulator_active  # <--- Added status flag
         payload["Game_Read"] = game_read                 # the flags are the game's: the page mirrors them
         remote_toggle_latch = False
@@ -296,6 +337,15 @@ def run_ws_server():
 # signed HP and its max HP as the last three numbers before the map pointer. A kill only counts when the ID and max HP
 # are the same in both readings, so a battle wiping the last one's leftovers doesn't look like a kill.
 FINAL_BOSS_ID = 0x87             # always the same boss in the randomizer; its HP varies, so it isn't checked
+# Profound Darkness's three forms (EnemyID_ProfoundDarkness1-3 in the PSIV disassembly); the game writes the current
+# form to 0xFF41F7 as it changes.
+FINAL_BOSS_FORMS = (0x85, 0x86, 0x87)
+# The ending, as a backup for a kill the relay didn't catch (two readings are needed, and the battle can be over before
+# the second): once Profound Darkness falls the game runs event $8021 (RunEvent_Ending -> Cutscene_Ending) and leaves
+# Event_Index (0xFFECA8) at that until a reset, through the ending and credits. It comes a few seconds after the final
+# blow, so the stop is counted back to the last reading of the boss still standing.
+ENDING_EVENT = 0x8021
+ENDING_LOOKBACK = 60.0           # seconds: a boss reading older than this is no help, stop at the ending itself
 KILL_BOSSES = {                  # cleared key: (parts index, mask) of the flag that turns on as the fight starts
     "Reshel_Cleared":      (18, 0x10),
     "WeaponPlant_Cleared": (19, 0x20),
@@ -315,6 +365,7 @@ last_flag_bits = None
 def watch_battle(parts):
     """Runs on every sample, before the settle delay, so kills and the start are caught as they happen."""
     global last_enemy, last_flag_bits, auto_start_latch, auto_stop_latch, last_title, last_flags, fresh_enemy
+    global auto_stop_ago, final_boss_alive_at, run_stopped, last_ending, last_final_kills
     tell = False
 
     # New game: the event flags go from empty (title, reset) or a played game to a fresh game's handful
@@ -323,6 +374,7 @@ def watch_battle(parts):
     if fresh and last_flag_bits is not None and not (0 < last_flag_bits <= NEW_GAME_MAX_BITS):
         print("\n[ TIMER ] New game: timer started")
         auto_start_latch = True
+        run_stopped = False
         last_enemy = None
         boss_state.clear()
         tell = True
@@ -347,6 +399,8 @@ def watch_battle(parts):
             elif enemy != last_enemy and max_hp > 0 and hp == max_hp:
                 fresh_enemy = (enemy_id, max_hp, time.time())
         last_enemy = enemy
+        if enemy[0] in FINAL_BOSS_FORMS and enemy[1] > 0 and enemy[2] > 0:
+            final_boss_alive_at = time.time()
 
     def boss_killed(key):
         """A kill counts for a boss only if that enemy showed up at full HP as its fight began. Battle start zeroes
@@ -376,10 +430,23 @@ def watch_battle(parts):
             boss_state[key] = "beaten"
             print(f"\n[ BOSS ] {key[:-8]} beaten")
 
-    if killed == FINAL_BOSS_ID:
+    # tracker.lua saw the final boss fall, on the very frame (its count went up)
+    counted = final_kills is not None and last_final_kills is not None and final_kills > last_final_kills
+    last_final_kills = final_kills
+    if (counted or killed == FINAL_BOSS_ID) and not run_stopped:
         print("\n[ TIMER ] Final boss beaten: timer stopped")
-        auto_stop_latch = True
+        auto_stop_latch, auto_stop_ago, run_stopped = True, 0.0, True
         tell = True
+
+    # Backup: the ending started (only as it starts: a save or savestate loaded into the ending doesn't count)
+    ending = last_event_index == ENDING_EVENT
+    if ending and last_ending is False and not run_stopped:
+        ago = time.time() - final_boss_alive_at
+        auto_stop_ago = ago if ago <= ENDING_LOOKBACK else 0.0
+        print(f"\n[ TIMER ] The ending began: timer stopped ({auto_stop_ago:.1f} s back, at the final blow)")
+        auto_stop_latch, run_stopped = True, True
+        tell = True
+    last_ending = ending if last_event_index is not None else None
     return tell
 
 
@@ -390,9 +457,17 @@ def handle_sample(line):
     if len(raw) < MIN_TOKENS:
         return
 
-    map_pointer_hex = raw[-1].strip().upper()
-    global last_map_pointer
+    # "PPPP" from an old tracker.lua; "PPPP:MMMM:EEEE:K" from a new one (map pointer, map number, event index, and
+    # how many times the final boss has fallen, counted every frame by tracker.lua and ~60 times a second by the RetroArch reader)
+    map_pointer_hex, *extra = raw[-1].strip().upper().split(":")
+    global last_map_pointer, last_map_index, last_event_index, final_kills
     last_map_pointer = map_pointer_hex
+    try:
+        last_map_index = int(extra[0], 16) if len(extra) > 0 else None
+        last_event_index = int(extra[1], 16) if len(extra) > 1 else None
+        final_kills = int(extra[2]) if len(extra) > 2 else None
+    except ValueError:
+        last_map_index = last_event_index = final_kills = None
     try:
         parts = [int(x) for x in raw[:-1]]
     except ValueError:
@@ -436,6 +511,9 @@ def handle_sample(line):
     # all on from the start so you can't get stuck. Visits stay checked (the page keeps them).
     if map_pointer_hex in REENTRANCE_MAP_POINTERS:
         changed |= set_flag(REENTRANCE_MAP_POINTERS[map_pointer_hex], True)
+    # Any place, from the game's map number (newer tracker.lua and the RetroArch reader)
+    if last_map_index in MAP_INDEX_TO_PLACE:
+        changed |= set_flag(MAP_INDEX_TO_PLACE[last_map_index], True)
 
     # --- 2. EVENT FLAGS ---
     changed |= set_flag("Wreckage_Cleared", (parts[9] & 0x80) != 0)
@@ -670,6 +748,8 @@ CHEST_FLAGS_START = 0xFFF120     # 32 bytes
 WORLD_INDEX_ADDR  = 0xFFF400
 INVENTORY_START   = 0xFFF410     # 40 bytes
 MAP_POINTER_ADDR  = 0xFFECFA     # u16 big-endian
+MAP_INDEX_ADDR    = 0xFFEC28     # u16 big-endian: Field_Map_Index, the game's map number
+EVENT_INDEX_ADDR  = 0xFFECA8     # u16 big-endian: Event_Index ($8021 = the ending)
 ENEMY_ID_ADDR     = 0xFF41F7     # battle: first enemy's ID
 ENEMY_HP_ADDR     = 0xFF420E     # battle: first enemy's HP, s16 big-endian
 ENEMY_MAX_ADDR    = 0xFF4210     # battle: first enemy's max HP, u16 big-endian
@@ -807,6 +887,34 @@ class RetroArchRAM:
         self.swap = SWAP_BYTES
 
 
+# The final boss in RetroArch: the same per-kill count tracker.lua keeps. Once the last form (0x87) is up, the reader
+# checks just its ID and HP about 60 times a second, so the stop lands within a frame or two of the final blow.
+ra_boss_armed = False
+ra_final_kills = 0
+FAST_POLL = 1 / 60
+
+
+def ra_boss_update(enemy_id, hp):
+    """Return True when the last form, seen with HP of its own, drops to 0 or below."""
+    global ra_boss_armed, ra_final_kills
+    if enemy_id != FINAL_BOSS_ID:
+        ra_boss_armed = False
+    elif hp > 0:
+        ra_boss_armed = True
+    elif ra_boss_armed:
+        ra_boss_armed = False
+        ra_final_kills += 1
+        return True
+    return False
+
+
+def ra_boss_fast_check(ra):
+    """Read only the enemy's ID and HP; True on the final blow."""
+    enemy = ra.read(ENEMY_ID_ADDR, ENEMY_HP_ADDR + 2 - ENEMY_ID_ADDR)
+    hp_at = ENEMY_HP_ADDR - ENEMY_ID_ADDR
+    return ra_boss_update(enemy[0], int.from_bytes(bytes(enemy[hp_at:hp_at + 2]), "big", signed=True))
+
+
 def build_sample_line(ra):
     """Return the same line tracker.lua wrote, built from RetroArch RAM."""
     block = ra.read(BLOCK_START, BLOCK_END - BLOCK_START)
@@ -831,15 +939,20 @@ def build_sample_line(ra):
     world = u8(WORLD_INDEX_ADDR)
     ptr = ra.read(MAP_POINTER_ADDR, 2)
     map_pointer = (ptr[0] << 8) | ptr[1]
+    idx = ra.read(MAP_INDEX_ADDR, 2)
+    map_index = (idx[0] << 8) | idx[1]
+    ev = ra.read(EVENT_INDEX_ADDR, 2)
+    event_index = (ev[0] << 8) | ev[1]
 
     enemy = ra.read(ENEMY_ID_ADDR, ENEMY_MAX_ADDR + 2 - ENEMY_ID_ADDR)
     hp_at = ENEMY_HP_ADDR - ENEMY_ID_ADDR
     enemy_id = enemy[0]
     enemy_hp = int.from_bytes(bytes(enemy[hp_at:hp_at + 2]), "big", signed=True)
     enemy_max = int.from_bytes(bytes(enemy[-2:]), "big")
+    ra_boss_update(enemy_id, enemy_hp)
 
     fields = [world] + q_flags + c_flags + [res[n] for n in ITEM_ORDER] + [enemy_id, enemy_hp, enemy_max]
-    return ",".join(str(v) for v in fields) + f",{map_pointer:04X}"
+    return ",".join(str(v) for v in fields) + f",{map_pointer:04X}:{map_index:04X}:{event_index:04X}:{ra_final_kills}"
 
 
 def sample_file_watcher():
@@ -900,7 +1013,15 @@ def retroarch_ram_watcher():
             continue
         except Exception as exc:
             print(f"\n[ RETROARCH ] {exc}")
-        time.sleep(POLL_INTERVAL)
+        if ra_boss_armed:                              # the final form is up: watch it closely until the next read
+            until = time.time() + POLL_INTERVAL
+            try:
+                while time.time() < until and not ra_boss_fast_check(ra):
+                    time.sleep(FAST_POLL)
+            except (IOError, OSError, socket.timeout, ValueError):
+                pass
+        else:
+            time.sleep(POLL_INTERVAL)
 
 
 def run_check():
@@ -1018,16 +1139,21 @@ def bosses_page():
     flags = last_flags or []
     now = time.time()
     town = REENTRANCE_MAP_POINTERS.get(last_map_pointer, "not a re-entrance town")
+    if last_map_index is not None:
+        town = f"map number {last_map_index:04X}: " + MAP_INDEX_TO_PLACE.get(last_map_index, "not a tracked place_Entered")[:-8]
     stable = f"{now - memory_stable_since:.1f} s" if memory_stable_since else "not yet"
     lines = [f"map {last_map_pointer or '?'} ({town})  memory unchanged for {stable}  "
              f"last sample {now - last_sample_time:.1f} s ago" if last_sample_time else "no samples yet",
-             "towns: " + (", ".join(k[:-8] for k in REENTRANCE_MAP_POINTERS.values() if game_data.get(k)) or "none"),
+             "visited: " + (", ".join(k[:-8] for k in MAP_INDEX_PLACES if game_data.get(k)) or "none"),
              ""]
     for key, (index, mask) in KILL_BOSSES.items():
         on = len(flags) >= index and (flags[index - 1] & mask) != 0
         lines.append(f"{key[:-8]:12s} flag 0x{0xFFF100 + index - 1:06X}&0x{mask:02X} {'on ' if on else 'off'}  "
                      f"state {boss_state.get(key)}  cleared {game_data.get(key)}")
     lines.append(f"enemy {last_enemy}  game read {game_read}")
+    ev = "not sent (older tracker.lua)" if last_event_index is None else f"{last_event_index:04X}" + \
+         (" (the ending)" if last_event_index == ENDING_EVENT else "")
+    lines.append(f"event index {ev}  timer stopped for this run: {run_stopped}")
     return "\n".join(lines) + "\n", 200, {"Content-Type": "text/plain; charset=utf-8"}
 
 
@@ -1040,6 +1166,7 @@ def get_data():
         payload["Remote_Reset"]  = remote_reset_latch
         payload["Auto_Start"]    = auto_start_latch
         payload["Auto_Stop"]     = auto_stop_latch
+        payload["Auto_Stop_Ago"] = round(auto_stop_ago, 2) if auto_stop_latch else 0
         remote_toggle_latch = False
         auto_start_latch    = False
         auto_stop_latch     = False
@@ -1705,9 +1832,9 @@ def self_test():
         time.sleep(0.5)
         with connect(f"ws://{WS_HOST}:{WS_PORT}", open_timeout=10) as game:
             for _ in range(80):                       # 8 s: the 3 s warmup, then the settle
-                game.send(line)
+                game.send(line + ":0084")             # newer tracker.lua: the map number too (Zio's Fort 1F)
                 time.sleep(0.1)
-                if game_data.get("Hydrofoil") and game_data.get("Nalya_Entered"):
+                if game_data.get("Hydrofoil") and game_data.get("Nalya_Entered") and game_data.get("ZioFort_Entered"):
                     ok = True
                     break
         page = urllib.request.urlopen(DASHBOARD_URL, timeout=10)

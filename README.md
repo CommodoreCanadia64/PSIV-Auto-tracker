@@ -85,11 +85,16 @@ The tracker can start the randomizer for you and load each new seed by itself.
 - **Objectives panel:**
   - **Left-click** a box to type your own notes or goals.
   - **Right-click** it to mark it done: the box dims and the text is struck through.
-- **Locations panel:** grouped by planet colour: orange for Motavia, blue for Dezolis, magenta for Rykros and white
-  for space.
-- **Entrance rando:** use the Locations panel's text fields to note where warps and entrances lead.
+- **Layout:** the maps fill the window and grow with it; Items and Objectives sit in a column on the right. Drag the
+  column's left edge to make it wider or narrower (it's remembered).
 - **Maps:** the map buttons cycle through each map at a larger size, or keep them all grouped.
 - **Pins:** show how many chests each location has. Hover over one for a quick tooltip.
+- **Zio's Fort and Nurvus share one pin**, split in two: the left half is Zio's Fort, the right half (`N5`) is Nurvus,
+  which you reach from inside Zio's Fort. Each half has its own chest count, its own colour (Nurvus stays red until you
+  have the Psycho Wand) and its own click.
+- **Retrance badges:** in Retrance Mode, a badge beside a pin says where that entrance really leads. Badges never
+  cover each other or other pins: in crowded spots they move out, with a short line back to their pin. For a seed
+  without a spoiler log, right-click a pin in Retrance Mode to type where it leads.
 - **Reset:** the RESET button clears all progress, on the dashboard and in the relay. The loaded seed stays, and its
   objectives come back, still tracked.
 - **Rolling seeds:** **🎲 Roll** opens the randomizer. The first time, pick it: the randomizer's `.exe` on Windows; on
@@ -99,7 +104,9 @@ The tracker can start the randomizer for you and load each new seed by itself.
 - **MD+:** turn on **🎵 MD+** and each new seed's ROM is also patched for MD+ music, as a separate copy named
   `<seed> (MD+).md` next to it (the randomizer's ROM isn't changed). The patch comes with the tracker.
 - **Timer starts and stops itself:** starting a new game resets and starts the timer (loading a save doesn't), and
-  it stops the moment the final boss drops to 0 HP. You can still start, stop and reset it by hand.
+  it stops the moment the final boss drops to 0 HP, as its death animation starts (the official timing). BizHawk's
+  `tracker.lua` watches that fight every frame; with RetroArch the app checks it about 60 times a second. You can still
+  start, stop and reset it by hand.
 - **Bosses count when they die:** Reshel and Weapon Plant are checked off when their boss falls, not when the fight
   starts. Bosses are randomized, so it goes by the fight, not by which enemy shows up.
 - **Follows your save:** the tracker shows what the loaded save has done. Load an older save and what it hasn't
@@ -108,7 +115,8 @@ The tracker can start the randomizer for you and load each new seed by itself.
   ticked by hand stay ticked. Re-entrance towns are checked when you walk in and stay checked until RESET.
 - **Shuffled entrances:** with a re-entrance seed loaded (its spoiler log has Location Swaps), Retrance Mode turns on
   by itself and every pin stands for the entrance at that spot: **?** until you've been where it leads, then that
-  place's progress. Once found, its tooltip and its note in the Locations list say where it leads.
+  place's progress and a badge with its name. A place counts as found the moment you step inside it (any of its
+  maps: town, houses, dungeon floors), read from the game's own map number.
 - **Weapon Plant's two-part pin:** its boss and its key item chest are tracked apart. Boss beaten: the inside of the
   pin goes grey with a green ring left around it. Key item chest grabbed: the whole pin goes grey. The number in the
   middle counts the chests left.

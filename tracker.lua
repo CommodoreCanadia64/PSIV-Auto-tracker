@@ -5,6 +5,8 @@ local chest_flags_start = 0xFFF120
 local world_index_addr   = 0xFFF400 
 local inventory_start    = 0xFFF410
 local map_pointer_addr   = 0xFFECFA
+local map_index_addr     = 0xFFEC28   -- Field_Map_Index: the game's map number (which town, house or dungeon floor)
+local event_index_addr   = 0xFFECA8   -- Event_Index: $8021 once the ending runs (stops the timer)
 local enemy_id_addr      = 0xFF41F7   -- battle: the first enemy's ID (the final boss is 0x87)
 local enemy_hp_addr      = 0xFF420E   -- battle: the first enemy's HP, signed (goes below 0 on overkill)
 local enemy_max_addr     = 0xFF4210   -- battle: the first enemy's max HP
@@ -41,6 +43,11 @@ local sep = package and package.config and package.config:sub(1, 1) or "/"
 local SAMPLE_FILE = temp .. sep .. "psiv_tracker.txt"
 
 local last_out, last_write = nil, -1000
+
+-- The final boss: watched every frame, so the frame its HP drops to 0 (the death animation, where the official timing
+-- stops) is never missed between reads. Profound Darkness's forms are 0x85, 0x86 and 0x87; the last one counts.
+local final_kills = 0          -- how many times it has fallen since the script started; the app stops on a change
+local boss_was_alive = false
 local was_open = false
 
 local function send(line)
@@ -73,7 +80,22 @@ local IDs = {
 }
 
 while true do
-  if emu.framecount() % SEND_EVERY == 0 then
+  local force = false
+  local boss_id = memory.read_u8(enemy_id_addr)
+  if boss_id == 0x87 then      -- the last form; armed only once it has HP of its own (a form change writes the ID first)
+    local boss_hp = memory.read_s16_be(enemy_hp_addr)
+    if boss_hp > 0 then
+      boss_was_alive = true
+    elseif boss_was_alive then
+      final_kills = final_kills + 1
+      boss_was_alive = false
+      force = true             -- send this frame
+      print("PSIV tracker: the final boss fell")
+    end
+  else
+    boss_was_alive = false
+  end
+  if force or emu.framecount() % SEND_EVERY == 0 then
     local res = { amber=0, hydro=0, digger=0, sword=0, aero=0, alsh=0, torch=0, wand=0, 
                   sapphire=0, plate=0, vahal=0, machine=0, mantle=0, p_ring=0, m_ring=0, 
                   d_ring=0, r_ring=0, a_ring=0, mahlay=0 }
@@ -106,12 +128,14 @@ while true do
 
     local world = memory.read_u8(world_index_addr)
     local map_pointer = memory.read_u16_be(map_pointer_addr)
+    local map_index = memory.read_u16_be(map_index_addr)
+    local event_index = memory.read_u16_be(event_index_addr)
 
     local enemy_id = memory.read_u8(enemy_id_addr)
     local enemy_hp = memory.read_s16_be(enemy_hp_addr)
     local enemy_max = memory.read_u16_be(enemy_max_addr)
 
-    local out = string.format("%d,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%04X",
+    local out = string.format("%d,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%04X:%04X:%04X:%d",
         world,
         table.concat(q_flags, ","),
         table.concat(c_flags, ","),
@@ -119,7 +143,7 @@ while true do
         res.wand, res.sapphire, res.plate, res.vahal, res.machine, res.mantle,
         res.p_ring, res.m_ring, res.d_ring, res.r_ring, res.a_ring, res.mahlay,
         enemy_id, enemy_hp, enemy_max,
-        map_pointer)
+        map_pointer, map_index, event_index, final_kills)
     send(out)
   end
     emu.frameadvance()
