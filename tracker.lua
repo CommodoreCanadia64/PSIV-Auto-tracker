@@ -13,6 +13,8 @@ local char_stats_addr    = 0xFFF500   -- Character_Stats: $80 bytes per characte
 local enemy_id_addr      = 0xFF41F7   -- battle: the first enemy's ID (the final boss is 0x87)
 local enemy_hp_addr      = 0xFF420E   -- battle: the first enemy's HP, signed (goes below 0 on overkill)
 local enemy_max_addr     = 0xFF4210   -- battle: the first enemy's max HP
+local enemy1_move_addr   = 0xFF4565   -- battle: the move the first enemy is using (Fighter_Enemy_1 + ability, low byte)
+local CANCELING          = 0x69       -- PD3's Canceling, the only enemy move with this ID
 
 
 local character_equip_slots = {
@@ -51,6 +53,9 @@ local last_out, last_write = nil, -1000
 -- stops) is never missed between reads. Profound Darkness's forms are 0x85, 0x86 and 0x87; the last one counts.
 local final_kills = 0          -- how many times it has fallen since the script started; the app stops on a change
 local boss_was_alive = false
+-- PD3's Canceling: counted each time its move becomes Canceling (it never picks the same move slot twice in a row)
+local pd3_cancels = 0
+local pd3_last_move = nil
 local was_open = false
 
 local function send(line)
@@ -97,6 +102,17 @@ while true do
     end
   else
     boss_was_alive = false
+  end
+  if boss_id == 0x87 then
+    local move = memory.read_u8(enemy1_move_addr)
+    if pd3_last_move ~= nil and move ~= pd3_last_move and move == CANCELING then
+      pd3_cancels = pd3_cancels + 1
+      force = true
+      print("PSIV tracker: PD3 cast Canceling (" .. pd3_cancels .. ")")
+    end
+    pd3_last_move = move
+  else
+    pd3_last_move = nil
   end
   if force or emu.framecount() % SEND_EVERY == 0 then
     local res = { amber=0, hydro=0, digger=0, sword=0, aero=0, alsh=0, torch=0, wand=0, 
@@ -150,7 +166,7 @@ while true do
     local enemy_hp = memory.read_s16_be(enemy_hp_addr)
     local enemy_max = memory.read_u16_be(enemy_max_addr)
 
-    local out = string.format("%d,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%04X:%04X:%04X:%d:%02X:%s",
+    local out = string.format("%d,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%04X:%04X:%04X:%d:%02X:%s:%d",
         world,
         table.concat(q_flags, ","),
         table.concat(c_flags, ","),
@@ -158,7 +174,7 @@ while true do
         res.wand, res.sapphire, res.plate, res.vahal, res.machine, res.mantle,
         res.p_ring, res.m_ring, res.d_ring, res.r_ring, res.a_ring, res.mahlay,
         enemy_id, enemy_hp, enemy_max,
-        map_pointer, map_index, event_index, final_kills, game_mode, table.concat(party, "/"))
+        map_pointer, map_index, event_index, final_kills, game_mode, table.concat(party, "/"), pd3_cancels)
     send(out)
   end
     emu.frameadvance()

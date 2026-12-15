@@ -83,6 +83,8 @@ GAME_MODE_BATTLE    = 0x14     # Game_Mode_Index in a battle (GameMode_Battle)
 last_game_mode      = None
 current_place       = ""       # the <Place>_Entered flag of the map you're standing in ("" outside / unknown)
 party_info          = []       # [{id, lv, hp, max, down}] from the game's party slots; [] before a game is read
+run_cancels = 0                              # PD3's Canceling casts since the relay started
+last_pd3_cancels = None                      # the game's own count (tracker.lua / the RetroArch reader) at the reading before
 run_battles = run_wipes = run_resets = 0   # counters since the relay started (the page keeps per-run totals)
 wiped_this_battle   = False
 last_final_kills    = None     # the count at the reading before
@@ -227,7 +229,7 @@ def broadcast_state():
         payload["Auto_Stop_Ago"] = round(auto_stop_ago, 2) if auto_stop_latch else 0
         payload["Here"]          = current_place
         payload["Party"]         = party_info
-        payload["Run_Counts"]    = [run_battles, run_wipes, run_resets]
+        payload["Run_Counts"]    = [run_battles, run_wipes, run_resets, run_cancels]
         payload["Emulator_Connected"] = emulator_active  # <--- Added status flag
         payload["Game_Read"] = game_read                 # the flags are the game's: the page mirrors them
         remote_toggle_latch = False
@@ -477,9 +479,11 @@ def stream_info(parts, game_mode, party):
                 continue
             tp, tpmax = (tp + [0, 0])[:2]               # TP: from tracker.lua / the reader since beta9
             if 0 <= cid < len(CHAR_NAMES):
-                # the game's own test for "can't fight": dead (bit 2) or turned to stone (bit 6)
+                # can't fight: turned to stone (bit 6), or dead (bit 2 with no HP). Out of battle the game sets bit 2
+                # on whoever a conveyor belt is carrying, HP untouched, so bit 2 alone doesn't mean dead
                 members.append({"name": CHAR_NAMES[cid], "lv": lv, "hp": hp, "max": mx, "tp": tp, "tpmax": tpmax,
-                                "down": bool(status & 0x44)})
+                                "down": bool(status & 0x40) or (bool(status & 0x04) and hp == 0),
+                                "status": status})      # the raw byte: the page shows poison, paralysis and sleep
     changed = place != current_place or (members and members != party_info)
     current_place = place
     if members:
@@ -519,6 +523,16 @@ def handle_sample(line):
     except ValueError:
         last_map_index = last_event_index = final_kills = game_mode = None
     party = extra[4] if len(extra) > 4 else ""
+    global last_pd3_cancels, run_cancels
+    try:
+        pd3_cancels = int(extra[5]) if len(extra) > 5 else None   # PD3's Canceling casts, counted by the game reader
+    except ValueError:
+        pd3_cancels = None
+    if pd3_cancels is not None and last_pd3_cancels is not None and pd3_cancels > last_pd3_cancels:
+        run_cancels += pd3_cancels - last_pd3_cancels
+        print(f"\n[ BATTLE ] PD3 cast Canceling ({run_cancels} this session)")
+        broadcast_state()
+    last_pd3_cancels = pd3_cancels
     try:
         parts = [int(x) for x in raw[:-1]]
     except ValueError:
@@ -947,6 +961,10 @@ class RetroArchRAM:
 # checks just its ID and HP about 60 times a second, so the stop lands within a frame or two of the final blow.
 ra_boss_armed = False
 ra_final_kills = 0
+ENEMY1_MOVE_ADDR = 0xFF4565      # battle: the move the first enemy is using (Fighter_Enemy_1 + ability, low byte)
+CANCELING = 0x69                 # PD3's Canceling, the only enemy move with this ID
+ra_pd3_cancels = 0
+ra_pd3_last_move = None
 FAST_POLL = 1 / 60
 
 
@@ -1018,9 +1036,17 @@ def build_sample_line(ra):
     enemy_hp = int.from_bytes(bytes(enemy[hp_at:hp_at + 2]), "big", signed=True)
     enemy_max = int.from_bytes(bytes(enemy[-2:]), "big")
     ra_boss_update(enemy_id, enemy_hp)
+    global ra_pd3_cancels, ra_pd3_last_move
+    if enemy_id == FINAL_BOSS_ID:        # PD3: a new Canceling each time its move becomes it
+        move = ra.read(ENEMY1_MOVE_ADDR, 1)[0]
+        if ra_pd3_last_move is not None and move != ra_pd3_last_move and move == CANCELING:
+            ra_pd3_cancels += 1
+        ra_pd3_last_move = move
+    else:
+        ra_pd3_last_move = None
 
     fields = [world] + q_flags + c_flags + [res[n] for n in ITEM_ORDER] + [enemy_id, enemy_hp, enemy_max]
-    return ",".join(str(v) for v in fields) + f",{map_pointer:04X}:{map_index:04X}:{event_index:04X}:{ra_final_kills}:{game_mode:02X}:{'/'.join(party)}"
+    return ",".join(str(v) for v in fields) + f",{map_pointer:04X}:{map_index:04X}:{event_index:04X}:{ra_final_kills}:{game_mode:02X}:{'/'.join(party)}:{ra_pd3_cancels}"
 
 
 def sample_file_watcher():
@@ -1237,7 +1263,7 @@ def get_data():
         payload["Auto_Stop_Ago"] = round(auto_stop_ago, 2) if auto_stop_latch else 0
         payload["Here"]          = current_place
         payload["Party"]         = party_info
-        payload["Run_Counts"]    = [run_battles, run_wipes, run_resets]
+        payload["Run_Counts"]    = [run_battles, run_wipes, run_resets, run_cancels]
         remote_toggle_latch = False
         auto_start_latch    = False
         auto_stop_latch     = False
@@ -1264,6 +1290,20 @@ def remote_reset():
     remote_reset_latch = True
     print("\n[ HOTKEY ] Timer reset")
     broadcast_state()      # tell the dashboard now, not with the next game update
+    return jsonify({"status": "success"}), 200
+
+
+@app.route("/forget-visits", methods=["POST"])
+def forget_visits():
+    """A new seed or RESET: the last run's places no longer count as visited. Visits are only ever set (a shuffled
+    entrance stays revealed), so without this one run's visits showed in the next. The place you stand in comes back
+    with the next read."""
+    with data_lock:
+        for key in game_data:
+            if key.endswith("_Entered"):
+                game_data[key] = False
+    print("\n[ SEED ] Visited places cleared")
+    broadcast_state()
     return jsonify({"status": "success"}), 200
 
 

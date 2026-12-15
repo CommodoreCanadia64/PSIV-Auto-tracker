@@ -1,8 +1,37 @@
 Auto-tracker for the Phantasy Star IV "Profound Distortion" randomizer, for BizHawk or RetroArch.
 
-## New in v2.1.0 (beta)
+## New in v2.5.0
 
-### New in beta9 (for streams)
+### Party panel
+- **Status ailments on the party:** a poisoned member's name turns yellow, paralysed is blue with ⚡, asleep is light
+  blue with *zzz*. A knocked-out member's name is red and struck through, the rest of the row dimmed.
+- **The Party panel is always there**, blank until the tracker reads a running game (it used to appear only then).
+- **Conveyor belts no longer grey out the party.** The game marks whoever a belt is carrying with the same bit as
+  "dead", HP untouched; a member now counts as down only when their HP is 0 too.
+- **PD3 Cancels:** the run stats count each time Profound Darkness's last form casts Canceling.
+  **Reload `tracker.lua` in BizHawk** for this one (RetroArch needs nothing).
+
+### Seeds
+- **Ring hunt seeds turn on Ring Hunt Mode by themselves** (a spoiler log whose Objectives list is empty), and any
+  other seed turns it off. It also stays on after RESET or reopening the tracker.
+- **A new seed starts with no places visited.** The app remembered every place you'd been while it ran, so the last
+  seed's visits showed through on the next one's shuffled entrances (a pin revealed before you'd been there).
+  Loading a seed and RESET now clear them.
+
+### Retrance (shuffled entrances)
+- **A pin is green only if you can do the checks behind it.** Once you've been through a shuffled entrance, its pin
+  needs that entrance's own items plus whatever the place behind it needs inside: Esper Mansion behind Tonoe's door
+  stays red without the Frademantl, Plate System without the Plate Key, Birth Valley without the Alshline, Vahal
+  Fort without the Vahal Key. The Eclipse Torch (Garuberk) and the Sapphire (Tonoe) are needed only at their own
+  door. Entrances you haven't been through yet (**?**) still only say whether you can reach the door, so nothing is
+  spoiled.
+
+### Fixes
+- Long item names (Amber-Eye, Eclipse Torch, Psycho Wand...) shrink to fit their tile instead of being cut off.
+
+## Also new since v2.0.0 (from the v2.1.0 betas)
+
+### Beta9 (for streams)
 - **Party panel**, at the top of the right-hand column: each member's name, level, HP and TP bars, read from the
   game. HP under 30% turns orange; a knocked-out member is greyed out and struck through. It appears once the tracker
   reads a running game, never from the spoiler log; RESET hides it again.
@@ -14,7 +43,7 @@ Auto-tracker for the Phantasy Star IV "Profound Distortion" randomizer, for BizH
 - **Update `tracker.lua` in BizHawk** again (reload it in the Lua Console): it now also sends the party and the game's
   mode. An older one still works, without these.
 
-### New in beta8
+### Beta8
 - **The Locations panel is gone; badges on the map instead.** In Retrance Mode a badge beside each pin says where
   that entrance really leads, once you've been there. Badges never cover each other or other pins: in crowded spots
   (west Motavia) they move out, with a short line back to their pin. Right-click a pin in Retrance Mode to type where

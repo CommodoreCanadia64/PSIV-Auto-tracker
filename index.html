@@ -378,7 +378,7 @@ body.show-retrace .map-pin.retrace-only { display: flex !important; }   /* pins 
 .pin-badge.badge-lg { font-size: 12px; }
 /* Party (from the game, once a run is read) and run stats */
 #party-list { display: flex; flex-direction: column; gap: 3px; }
-.party-row { display: grid; grid-template-columns: 44px 38px 1fr 62px; align-items: center; column-gap: 6px;
+.party-row { display: grid; grid-template-columns: 62px 38px 1fr 62px; align-items: center; column-gap: 6px;
     font: bold 12px/1.2 'Segoe UI', sans-serif; color: #ddd; }
 .party-row .bars { display: flex; flex-direction: column; gap: 2px; }
 .party-row .nums { display: flex; flex-direction: column; text-align: right; font: 10px/1.15 'Segoe UI', sans-serif; color: #aaa; }
@@ -386,15 +386,24 @@ body.show-retrace .map-pin.retrace-only { display: flex !important; }   /* pins 
 .party-row .tpbar span { display: block; height: 100%; background: #4da3ff; }
 .party-row .nums .tpn { color: #7fb8ff; }
 .party-row .lv { color: var(--accent); }
+/* Status ailments (the game's status byte): poisoned yellow, paralysed blue with a bolt, asleep light blue with zzz */
+.party-row .name { white-space: nowrap; }
+.party-row .name.poison { color: #ffd600; }
+.party-row .name.para { color: #3d8bff; }
+.party-row .name.sleep { color: #9fd8ff; }
+.party-row .name .st { font-size: 10px; margin-left: 2px; }
+.party-row .name.sleep .st { font-style: italic; letter-spacing: -0.5px; }
 .party-row .hpbar { height: 6px; background: #222; border-radius: 3px; overflow: hidden; }
 .party-row .hpbar span { display: block; height: 100%; background: var(--pin-ready); }
 .party-row.low .hpbar span { background: #ffb300; }
 .party-row .hp { text-align: right; color: #aaa; font-weight: normal; }
-.party-row.down { opacity: 0.45; }
-.party-row.down .name { text-decoration: line-through; }
+/* Dead: the name in red (struck through), the rest of the row dimmed */
+.party-row.down .lv, .party-row.down .bars, .party-row.down .nums { opacity: 0.45; }
+.party-row.down .name { color: #ff3b3b; text-decoration: line-through; }
 #run-stats { margin-top: 8px; padding-top: 6px; border-top: 1px solid rgba(0, 229, 255, 0.2);
     font: 12px/1.2 'Segoe UI', sans-serif; color: #aaa; display: flex; gap: 12px; flex-wrap: wrap; }
 #run-stats b { color: var(--accent); }
+#run-stats:empty { display: none; }
 /* You are here: a pulsing ring on the pin you're standing at (for streams) */
 @keyframes herePulse { 0% { outline-offset: 1px; outline-color: rgba(255,255,255,0.95); }
                        100% { outline-offset: 7px; outline-color: rgba(255,255,255,0); } }
@@ -688,7 +697,7 @@ h3 { margin-top: 0; border-bottom: 1px solid var(--border); padding-bottom: 5px;
 #side-panels .grid { grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); }
 #side-panels .item { width: 46px; height: 50px; }
 #side-panels .item img { width: 30px; height: 30px; }
-#side-panels .item .item-name { font-size: 9px; }
+#side-panels .item .item-name { font-size: 9px; padding: 0 1px; box-sizing: border-box; }
 #side-panels .panel { padding: 10px 12px; }
 #side-panels h3 { margin-bottom: 6px; }
 #side-panels .obj-container { width: 100% !important; }
@@ -753,7 +762,7 @@ h3 { margin-top: 0; border-bottom: 1px solid var(--border); padding-bottom: 5px;
     </div>
 
         <div class="bottom-panels" id="side-panels">
-        <div class="panel" id="party-panel" style="display:none">
+        <div class="panel" id="party-panel">
             <h3>Party</h3>
         <div id="party-list"></div>
         <div id="run-stats"></div>
@@ -846,6 +855,7 @@ function parseSpoilerFile(text) {
 
     const lines = text.split('\n');
     let section = null;
+    let sawObjectives = false;
 
     for (let i = 0; i < lines.length; i++) {
         const raw = lines[i];
@@ -861,7 +871,7 @@ function parseSpoilerFile(text) {
         }
 
         // Section header recognition
-        if (line === 'Objectives:')     { section = 'objectives'; continue; }
+        if (line === 'Objectives:')     { section = 'objectives'; sawObjectives = true; continue; }
         if (line === 'Treasures:')      { section = 'treasures'; continue; }
         if (line === 'Bosses:')         { section = 'bosses'; continue; }
         if (line === 'Party:')          { section = 'party'; continue; }
@@ -909,6 +919,9 @@ function parseSpoilerFile(text) {
         }
     }
 
+    // A ring hunt seed's log has an Objectives section with nothing in it: the goal is the five rings
+    result.ringHunt = sawObjectives && result.objectives.length === 0;
+
     return result;
 }
 
@@ -947,7 +960,9 @@ function loadSpoilerText(text) {
         spoilerData = parseSpoilerFile(text);
         localStorage.setItem('ps4_spoiler', JSON.stringify(spoilerData));
         localStorage.removeItem('psiv_swap_seen');     // a new seed: its places are all unvisited
+        forgetVisits();
         applyRetraceForSeed();
+        applyRingHuntForSeed(true);
 
         populateObjectivesFromSpoiler();
         updateSeedDisplay();
@@ -1041,7 +1056,9 @@ function loadSpoilerFile(input) {
         spoilerData = parseSpoilerFile(text);
         localStorage.setItem('ps4_spoiler', JSON.stringify(spoilerData));
         localStorage.removeItem('psiv_swap_seen');     // a new seed: its places are all unvisited
+        forgetVisits();
         applyRetraceForSeed();
+        applyRingHuntForSeed(true);
 
         populateObjectivesFromSpoiler();
         updateSeedDisplay();
@@ -1435,6 +1452,19 @@ function checkLogic(loc) {
     return true;
 }
 
+// The items a place needs once you're at its door: its own requirements without the vehicles, which only get you to
+// a door (and the door, for a shuffled entrance, is somewhere else)
+const VEHICLES = ['Hydrofoil', 'Icedigger'];
+// Items a place needs only at its own door: reached through a shuffled door, its checks don't need them
+const DOOR_ONLY = { 'garuberk': ['EclipseTorch'], 'tonoe': ['Sapphire'] };
+function insideReqsMet(loc) {
+    const doorOnly = DOOR_ONLY[loc.id] || [];
+    const need = [loc.req, ...(loc.reqs || [])].filter(r => r && !VEHICLES.includes(r) && !doorOnly.includes(r));
+    if (!need.every(r => state[r] === true)) return false;
+    const either = (loc.either || []).filter(r => !VEHICLES.includes(r));
+    return !either.length || either.some(r => state[r] === true);
+}
+
 function render() {
     const itemsCont = document.getElementById('grid-items');
     if (!itemsCont) return;
@@ -1476,7 +1506,25 @@ function render() {
         };
         itemsCont.appendChild(div);
     });
+    fitItemLabels(itemsCont);
+}
 
+// A name too long for its tile gets a smaller font (down to 6.5px) instead of being cut off with "…". The text is
+// measured exactly: the element's own widths are whole pixels and miss an overflow of a fraction of one
+const labelCanvas = document.createElement('canvas').getContext('2d');
+function fitItemLabels(box) {
+    box.querySelectorAll('.item-name').forEach(n => {
+        n.style.fontSize = '';
+        const cs = getComputedStyle(n);
+        const room = n.getBoundingClientRect().width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 0.5;
+        let size = parseFloat(cs.fontSize);
+        const wide = () => {
+            labelCanvas.font = `${cs.fontStyle} ${cs.fontWeight} ${size}px ${cs.fontFamily}`;
+            return labelCanvas.measureText(n.textContent).width + (parseFloat(cs.letterSpacing) || 0) * n.textContent.length;
+        };
+        while (room > 0 && wide() > room && size > 6.5) size -= 0.5;
+        if (size !== parseFloat(cs.fontSize)) n.style.fontSize = size + 'px';
+    });
 }
 
 // Where a pin's entrance really leads, for its Retrance badge: the seed's swap once you've been there, else what
@@ -1522,7 +1570,9 @@ function switchMap(target, btn) {
             // Two-zone pins: the boss only greys the inside; the key item chest greys it all
             const twoZone = seen && src in TWO_ZONE_PINS;
             const isCleared = clearedLocs[l.id] || (twoZone ? state[TWO_ZONE_PINS[src]] === true : isAutoCleared);
-            const isAccessible = checkLogic(l);
+            // A shuffled entrance you've been through: reaching its door isn't enough, the place behind it needs its
+            // own items too (Esper Mansion's Frademantl, Plate System's Plate Key, Birth Valley's Alshline...)
+            const isAccessible = checkLogic(l) && (!swapped || !seen || src === l.id || insideReqsMet(srcLoc));
             const isRetrance = l.isRetrance === true;
 
             let logicClass = "";
@@ -1693,14 +1743,19 @@ function markHere() {
 }
 
 function showParty(members) {
-    const panel = document.getElementById('party-panel');
-    if (!members || !members.length) { panel.style.display = 'none'; return; }
-    panel.style.display = '';
+    // The panel is always drawn; it stays blank until the game gives a party
+    if (!members || !members.length) { document.getElementById('party-list').innerHTML = ''; return; }
     document.getElementById('party-list').innerHTML = members.map(m => {
         const pct = m.max ? Math.max(0, Math.min(100, m.hp / m.max * 100)) : 0;
         const tpPct = m.tpmax ? Math.max(0, Math.min(100, m.tp / m.tpmax * 100)) : 0;
         const hasTp = m.tpmax > 0;                    // androids and Gryz have no TP
-        return `<div class="party-row ${m.down ? 'down' : (pct < 30 ? 'low' : '')}"><span class="name">${m.name}</span>` +
+        // Status bits (PSIV's character status byte): $01 poisoned, $02 paralysed, $08/$20 asleep. Paralysis cancels
+        // sleep in the game; with more than one, paralysis shows first, then sleep, then poison
+        const st = m.down ? 0 : (m.status || 0);
+        const ail = st & 0x02 ? ['para', '⚡'] : st & 0x28 ? ['sleep', 'zzz'] : st & 0x01 ? ['poison', ''] : null;
+        const name = ail ? `<span class="name ${ail[0]}">${m.name}${ail[1] ? `<span class="st">${ail[1]}</span>` : ''}</span>`
+                         : `<span class="name">${m.name}</span>`;
+        return `<div class="party-row ${m.down ? 'down' : (pct < 30 ? 'low' : '')}">${name}` +
                `<span class="lv">Lv ${m.lv}</span><span class="bars"><span class="hpbar"><span style="width:${pct}%"></span></span>` +
                (hasTp ? `<span class="tpbar"><span style="width:${tpPct}%"></span></span>` : '') + `</span>` +
                `<span class="nums"><span>${m.hp}/${m.max}</span>` + (hasTp ? `<span class="tpn">${m.tp}/${m.tpmax}</span>` : '') +
@@ -1712,24 +1767,25 @@ function showParty(members) {
 function countRun(counts) {
     if (!Array.isArray(counts)) return;
     const base = runStats.base;
-    if (base && counts.every((c, i) => c >= base[i])) {
+    if (base && counts.length === base.length && counts.every((c, i) => c >= base[i])) {
         runStats.battles += counts[0] - base[0];
         runStats.wipes += counts[1] - base[1];
         runStats.resets += counts[2] - base[2];
+        if (counts.length > 3 && base.length > 3) runStats.cancels = (runStats.cancels || 0) + counts[3] - base[3];
     }
     runStats.base = counts;                           // a smaller count means the relay restarted: start from it
     localStorage.setItem('psiv_run_stats', JSON.stringify(runStats));
     showRunStats();
 }
 function resetRunStats() {
-    runStats = { battles: 0, wipes: 0, resets: 0, base: runStats.base };
+    runStats = { battles: 0, wipes: 0, resets: 0, cancels: 0, base: runStats.base };
     localStorage.setItem('psiv_run_stats', JSON.stringify(runStats));
     showRunStats();
 }
 function showRunStats() {
     document.getElementById('run-stats').innerHTML =
         `<span>Battles <b>${runStats.battles}</b></span><span>Wipes <b>${runStats.wipes}</b></span>` +
-        `<span>Resets <b>${runStats.resets}</b></span>`;
+        `<span>Resets <b>${runStats.resets}</b></span><span title="Profound Darkness's last form casting Canceling">PD3 Cancels <b>${runStats.cancels || 0}</b></span>`;
 }
 
 // Retrance badges: pins stay on their real spots; each badge takes the nearest clear spot around its pin (no badge
@@ -1957,6 +2013,27 @@ function setRingHuntMode() {
     render();
 }
 
+// A new seed or RESET: the last run's visits go, here and in the app (which keeps them while it runs)
+function forgetVisits() {
+    Object.keys(state).forEach(k => { if (k.endsWith('_Entered')) delete state[k]; });
+    Object.keys(localStorage).forEach(k => { if (k.startsWith('persistent_') && k.endsWith('_Entered')) localStorage.removeItem(k); });
+    fetch(appBase() + '/forget-visits', { method: 'POST' }).catch(() => {});
+}
+
+// Ring Hunt Mode follows the loaded seed: on for a ring hunt seed, off for any other
+function isRingHuntSeed(d) {
+    if (!d || !d.seed) return false;
+    if (typeof d.ringHunt === 'boolean') return d.ringHunt;
+    return Array.isArray(d.objectives) && d.objectives.length === 0;   // a seed saved before ringHunt was recorded
+}
+function applyRingHuntForSeed(newSeed) {
+    const on = isRingHuntSeed(spoilerData);
+    if (on && newSeed) {                      // the last seed's objectives don't carry into a ring hunt
+        for (let i = 6; i <= 8; i++) objState[`obj-${i}`] = { text: '', active: false, linked: false };
+    }
+    if (ringHuntActive !== on) setRingHuntMode();
+}
+
 let startTime, elapsedTime = 0, timerInterval, isRunning = false;
 function toggleTimer() {
     if (!isRunning) {
@@ -2121,6 +2198,7 @@ async function resetTracker() {
     localStorage.removeItem('ps4_cleared');
     localStorage.removeItem('ps4_objectives');
     localStorage.removeItem('psiv_swap_seen');
+    forgetVisits();
     showParty([]);
     resetRunStats();
 
@@ -2141,6 +2219,7 @@ async function resetTracker() {
         objCont.classList.remove('ring-hunt-layout');
     }
 
+    applyRingHuntForSeed(false);          // a ring hunt seed stays in Ring Hunt Mode
     populateObjectivesFromSpoiler();      // the seed stays loaded: its objectives come back, unticked
     updateSeedDisplay();
     initObjectives();
@@ -2167,6 +2246,7 @@ window.onload = () => {
     }
 
     initResizeHandles();
+    applyRingHuntForSeed(false);          // Ring Hunt Mode isn't saved: the loaded seed says whether it's on
     initObjectives(); 
     render(); 
     switchMap('all', document.getElementById('btn-all')); 
