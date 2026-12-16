@@ -88,10 +88,15 @@ The tracker can start the randomizer for you and load each new seed by itself.
 - **Layout:** the maps fill the window and grow with it; Items and Objectives sit in a column on the right. Drag the
   column's left edge to make it wider or narrower (it's remembered).
 - **Maps:** the map buttons cycle through each map at a larger size, or keep them all grouped.
+- **🛰 Auto Maps** (on by default): the map follows the world you're on (Motavia, Dezolis, Rykros or space). Getting
+  an item that opens places (Hydrofoil, Plate Key, Sapphire...) shows all four maps for 30 seconds, counted down on
+  the button. Picking a map by hand turns Auto Maps off; click it to turn it back on.
+- **Modes:** Ring Hunt, Wonder (objectives hidden until done) and Retrance turn on by themselves for the seed you
+  load; the buttons still toggle them.
 - **Pins:** show how many chests each location has. Hover over one for a quick tooltip.
 - **Party and run stats** (for streams): the top of the right-hand column shows your party from the game (name,
   level, HP and TP bars; greyed when knocked out) and the run's battles, wipes and resets. It appears once a game is
-  running, not when a spoiler log loads.
+  running, not when a spoiler log loads. **Off by default** (not allowed in races): turn it on with **📊 Stats**.
 - **"You are here":** a pulsing white ring marks the pin you're standing at (on a shuffled seed, the entrance you
   came in through).
 - **Zio's Fort and Nurvus share one pin**, split in two: the left half is Zio's Fort, the right half (`N5`) is Nurvus,

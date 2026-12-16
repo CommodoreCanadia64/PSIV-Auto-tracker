@@ -82,6 +82,7 @@ final_kills         = None     # tracker.lua's count of final boss deaths (None:
 GAME_MODE_BATTLE    = 0x14     # Game_Mode_Index in a battle (GameMode_Battle)
 last_game_mode      = None
 current_place       = ""       # the <Place>_Entered flag of the map you're standing in ("" outside / unknown)
+current_world       = ""       # motavia, dezolis, rykros or space: the world you're on ("" at the title / unknown)
 party_info          = []       # [{id, lv, hp, max, down}] from the game's party slots; [] before a game is read
 run_cancels = 0                              # PD3's Canceling casts since the relay started
 last_pd3_cancels = None                      # the game's own count (tracker.lua / the RetroArch reader) at the reading before
@@ -134,6 +135,24 @@ MAP_INDEX_PLACES = {
     "Zelan_Entered": [(0x18C, 0x18E)], "Kuran_Entered": [(0x18F, 0x198)],
 }
 MAP_INDEX_TO_PLACE = {i: flag for flag, ranges in MAP_INDEX_PLACES.items() for lo, hi in ranges for i in range(lo, hi + 1)}
+
+# Which world a map is on, for the page's map to follow you: the overworlds (MapID_Motavia 0, _Dezolis 1, _Rykros 2),
+# every place above by the planet it's listed under, and the few maps that aren't a tracked place
+WORLD_PLACES = {
+    "motavia": ["Piata", "Mile", "Zema", "BirthValley", "Krup", "Molcum", "Tonoe", "Nalya", "Aiedo", "Kadary", "Monsen",
+                "Termi", "Passageway", "ZioFort", "Ladea", "Soldiers", "ValleyMaze", "BioPlant", "Wreckage", "Plate",
+                "Vahal", "Nurvus", "Uzo", "Torinco", "Rappy", "Edge"],
+    "dezolis": ["Climate", "WeaponPlant", "Tyler", "Zosa", "Meese", "Jut", "Ryuon", "Raja", "Reshel", "Myst", "Gumbious",
+                "Esper", "Garuberk"],
+    "rykros":  ["Silence", "Strength", "Courage", "Anger"],
+    "space":   ["AirCastle", "AirCastleBasement", "Zelan", "Kuran"],
+}
+MAP_INDEX_WORLD = {i: w for w, names in WORLD_PLACES.items() for n in names for lo, hi in MAP_INDEX_PLACES[n + "_Entered"]
+                   for i in range(lo, hi + 1)}
+MAP_INDEX_WORLD.update({0x00: "motavia", 0x01: "dezolis", 0x02: "rykros",
+                        0x2D: "motavia", 0xB7: "motavia", 0xB8: "motavia", 0xB9: "motavia",   # Valley Maze (unused), Machine Center
+                        0xBF: "motavia", 0xEC: "motavia",                                     # Motavia spaceport, Monsen cave
+                        0xD4: "dezolis", 0xF0: "rykros"})                                     # Dezolis spaceport, Le Roof's room
 
 
 if getattr(sys, "frozen", False):
@@ -228,6 +247,7 @@ def broadcast_state():
         payload["Auto_Stop"]     = auto_stop_latch
         payload["Auto_Stop_Ago"] = round(auto_stop_ago, 2) if auto_stop_latch else 0
         payload["Here"]          = current_place
+        payload["World"]         = current_world
         payload["Party"]         = party_info
         payload["Run_Counts"]    = [run_battles, run_wipes, run_resets, run_cancels]
         payload["Emulator_Connected"] = emulator_active  # <--- Added status flag
@@ -467,9 +487,10 @@ CHAR_NAMES = ["Chaz", "Alys", "Hahn", "Rune", "Gryz", "Rika", "Demi", "Wren", "R
 
 def stream_info(parts, game_mode, party):
     """Where you are, the party and run stats; True when the page should hear about a change."""
-    global last_game_mode, current_place, party_info, run_battles, run_wipes, run_resets, wiped_this_battle
+    global last_game_mode, current_place, current_world, party_info, run_battles, run_wipes, run_resets, wiped_this_battle
     in_game = any(parts[1:102])
     place = MAP_INDEX_TO_PLACE.get(last_map_index, "") if in_game else ""
+    world = MAP_INDEX_WORLD.get(last_map_index, "") if in_game else ""
     members = []
     if in_game:
         for m in filter(None, party.split("/")):
@@ -484,8 +505,9 @@ def stream_info(parts, game_mode, party):
                 members.append({"name": CHAR_NAMES[cid], "lv": lv, "hp": hp, "max": mx, "tp": tp, "tpmax": tpmax,
                                 "down": bool(status & 0x40) or (bool(status & 0x04) and hp == 0),
                                 "status": status})      # the raw byte: the page shows poison, paralysis and sleep
-    changed = place != current_place or (members and members != party_info)
+    changed = place != current_place or world != current_world or (members and members != party_info)
     current_place = place
+    current_world = world
     if members:
         party_info = members                    # kept while the game isn't sending one (title screen)
     if game_mode is not None:
@@ -1262,6 +1284,7 @@ def get_data():
         payload["Auto_Stop"]     = auto_stop_latch
         payload["Auto_Stop_Ago"] = round(auto_stop_ago, 2) if auto_stop_latch else 0
         payload["Here"]          = current_place
+        payload["World"]         = current_world
         payload["Party"]         = party_info
         payload["Run_Counts"]    = [run_battles, run_wipes, run_resets, run_cancels]
         remote_toggle_latch = False

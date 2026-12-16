@@ -1,5 +1,32 @@
 Auto-tracker for the Phantasy Star IV "Profound Distortion" randomizer, for BizHawk or RetroArch.
 
+## New in v2.6.0
+
+### Maps follow you
+- **🛰 Auto Maps** (on by default): the map switches to the world you're on: Motavia, Dezolis, Rykros or space,
+  read from the game's own map number (overworld, towns, dungeons, spaceports).
+- **A new item that opens places shows all four maps for 30 seconds** (Hydrofoil, Icedigger, Plate Key, Sapphire,
+  Alshline...; in Ring Hunt Mode the rings too), with a countdown on the button, then back to your world.
+- Picking a map by hand turns Auto Maps off; the button turns it back on.
+
+### Races
+- **📊 Stats on/off:** the Party panel (HP/TP, ailments, run stats) is **hidden by default**, since it isn't allowed
+  in races. Turn it on for casual runs and streams; the choice is remembered.
+- **No boss names in pin tooltips.** They came from the spoiler log. The tracker still uses them to link objectives
+  such as "Weapon Boss" to the right place.
+
+### Seeds
+- **Wonder seeds turn on Wonder Mode by themselves** (a flag string starting with `W`): objectives show
+  `????????????` until they're done, then their name. Any other seed turns it off.
+
+### Layout
+- **The top bar is organised into labelled groups on two rows:** Map and Modes, then Seed, Timer, Background and
+  RESET TRACKER. The map tabs sit together as one strip.
+
+### Fixes
+- **An objective you tick by hand stays ticked.** One linked to a boss was unticked again on the tracker's next
+  update.
+
 ## New in v2.5.0
 
 ### Party panel

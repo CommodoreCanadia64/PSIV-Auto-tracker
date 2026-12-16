@@ -290,20 +290,42 @@ body {
 
 .tab-bar { 
     display: flex; 
-    justify-content: center; 
-    gap: 10px; 
+    flex-direction: column;
+    gap: 8px; 
     margin-bottom: 15px; 
-    flex-wrap: wrap; 
-    align-items: center; 
     background: rgba(0, 0, 0, 0.7) !important; 
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
     border: 1px solid rgba(0, 229, 255, 0.6);
     border-radius: 12px;
-    padding: 10px 20px;
+    padding: 10px 14px 12px;
     position: relative;
-    padding-left: 50px;
 }
+/* Two rows of labelled groups: what you look at / how it tracks, then the seed, the clock and housekeeping */
+.bar-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.bar-group {
+    display: flex; align-items: center; gap: 6px;
+    padding: 4px 6px 4px 10px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+}
+.bar-group.bar-end { margin-left: auto; }
+.bar-group.bar-tail { background: none; border-color: transparent; padding-left: 0; }
+.group-label {
+    font: bold 9px/1 sans-serif; letter-spacing: 1.5px; text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.4); margin-right: 4px;
+}
+.tab-bar .tab-btn { padding: 5px 12px; height: 26px; white-space: nowrap; }
+/* The map tabs sit together as one strip: the open map is lit */
+.segmented { display: flex; }
+.segmented .tab-btn { border-radius: 0; margin-left: -1px; }
+.segmented .tab-btn:first-child { border-radius: 8px 0 0 8px; margin-left: 0; }
+.segmented .tab-btn:last-child { border-radius: 0 8px 8px 0; }
+#auto-map-btn { min-width: 128px; }
+.map-tab.active { background: rgba(0, 229, 255, 0.2); border-color: var(--accent); color: #fff; position: relative; z-index: 1; }
+.tab-bar .timer-container { padding: 2px 10px; background: rgba(0, 0, 0, 0.4); border-color: rgba(255, 255, 255, 0.1); }
+.tab-bar #timer-display { font-size: 16px; min-width: 80px; }
 
 .tab-btn {
     background: rgba(255, 255, 255, 0.05); 
@@ -333,6 +355,8 @@ body {
     pointer-events: none;
     position: relative;
 }
+
+.obj-container.wonder-masked .obj-input::placeholder { color: #fff; opacity: 1; }
 
 .obj-container.wonder-masked .obj-input::after {
     content: "????????????";
@@ -404,6 +428,7 @@ body.show-retrace .map-pin.retrace-only { display: flex !important; }   /* pins 
     font: 12px/1.2 'Segoe UI', sans-serif; color: #aaa; display: flex; gap: 12px; flex-wrap: wrap; }
 #run-stats b { color: var(--accent); }
 #run-stats:empty { display: none; }
+body.stats-hidden #party-panel { display: none; }     /* party HP/TP and run stats: not allowed in races */
 /* You are here: a pulsing ring on the pin you're standing at (for streams) */
 @keyframes herePulse { 0% { outline-offset: 1px; outline-color: rgba(255,255,255,0.95); }
                        100% { outline-offset: 7px; outline-color: rgba(255,255,255,0); } }
@@ -713,44 +738,59 @@ h3 { margin-top: 0; border-bottom: 1px solid var(--border); padding-bottom: 5px;
 
 <body onkeydown="handleGlobalKeys(event)">
     <div class="tab-bar">
-    <div id="status-group">
-        <span id="status-led"></span>
-        <span id="status-text">Disconnected</span>
+    <div class="bar-row">
+        <div id="status-group">
+            <span id="status-led"></span>
+            <span id="status-text">Disconnected</span>
+        </div>
+        <div class="bar-group">
+            <span class="group-label">Map</span>
+            <div class="segmented">
+                <button class="tab-btn map-tab" id="btn-all" data-map="all" onclick="switchMap('all', this)">All Planets</button>
+                <button class="tab-btn map-tab" data-map="motavia" onclick="switchMap('motavia', this)">Motavia</button>
+                <button class="tab-btn map-tab" data-map="dezolis" onclick="switchMap('dezolis', this)">Dezolis</button>
+                <button class="tab-btn map-tab" data-map="rykros" onclick="switchMap('rykros', this)">Rykros</button>
+                <button class="tab-btn map-tab" data-map="space" onclick="switchMap('space', this)">Outer Space</button>
+            </div>
+        </div>
+        <div class="bar-group">
+            <span class="group-label">Modes</span>
+            <button class="tab-btn mode-btn" id="ring-mode-btn" onclick="setRingHuntMode()" title="Objectives become the five rings">Ring Hunt</button>
+            <button class="tab-btn mode-btn" id="wonder-mode-btn" onclick="toggleWonderMode()" title="Objectives stay hidden until they're done">Wonder</button>
+            <button class="tab-btn mode-btn" id="retrance-btn" onclick="toggleRetraceMode(this)" title="Shuffled entrances: pins show where each entrance leads">Retrance</button>
+            <button class="tab-btn mode-btn" id="auto-map-btn" onclick="toggleAutoMaps()" title="The map follows the world you're on. A new item that opens places shows all four maps for 30 seconds. Picking a map by hand turns this off.">🛰 Auto Maps: on</button>
+            <button class="tab-btn mode-btn" id="stats-btn" onclick="toggleStats()" title="The Party panel: HP/TP, ailments and run stats. Keep it off in races.">📊 Stats: off</button>
+        </div>
     </div>
 
-    <button class="tab-btn active" id="btn-all" onclick="switchMap('all', this)">All Planets</button>
-    <button class="tab-btn" onclick="switchMap('motavia', this)">Motavia</button>
-    <button class="tab-btn" onclick="switchMap('dezolis', this)">Dezolis</button>
-    <button class="tab-btn" onclick="switchMap('rykros', this)">Rykros</button>
-    <button class="tab-btn" onclick="switchMap('space', this)">Outer Space</button>
-    
-    <button class="tab-btn mode-btn" onclick="setRingHuntMode()">Ring Hunt Mode</button>
-    <button id="wonder-mode-btn" class="tab-btn mode-btn" onclick="toggleWonderMode()">Wonder Mode</button>
-    <button class="tab-btn" onclick="toggleRetraceMode(this)">Retrance Mode</button>
-    
-    <input type="file" id="bg-upload" accept="image/*" style="display:none" onchange="applyCustomBg(this)">
-    <button class="tab-btn mode-btn" onclick="document.getElementById('bg-upload').click()">Background Select</button>
-
-    <!-- SEED SELECT -->
-    <input type="file" id="seed-upload" accept=".txt" style="display:none" onchange="loadSpoilerFile(this)">
-    <button class="tab-btn seed-btn" id="seed-select-btn" onclick="selectSeed()">Seed Select</button>
-    <button class="tab-btn seed-btn" id="seed-roll-btn" onclick="rollSeed()" title="Open the randomizer to roll a new seed">🎲 Roll</button>
-    <button class="tab-btn seed-btn" id="seed-folder-btn" onclick="pickSeedFolder()" title="The folder the randomizer writes spoiler logs to: each new one loads by itself">📁 Seed folder</button>
-    <button class="tab-btn seed-btn" id="mdplus-btn" onclick="toggleMdplus()" title="Patch each new seed's ROM for MD+ (writes a separate '(MD+)' copy)">🎵 MD+: off</button>
-    
-    <!-- Seed info display -->
-    <div id="seed-info-bar">
-        SEED <span class="seed-num" id="seed-num-display">—</span>
-        &nbsp;|&nbsp;
-        <span id="seed-flag-display">—</span>
+    <div class="bar-row">
+        <div class="bar-group">
+            <span class="group-label">Seed</span>
+            <input type="file" id="seed-upload" accept=".txt" style="display:none" onchange="loadSpoilerFile(this)">
+            <button class="tab-btn seed-btn" id="seed-select-btn" onclick="selectSeed()" title="Load a spoiler log">📄 Select</button>
+            <button class="tab-btn seed-btn" id="seed-roll-btn" onclick="rollSeed()" title="Open the randomizer to roll a new seed">🎲 Roll</button>
+            <button class="tab-btn seed-btn" id="seed-folder-btn" onclick="pickSeedFolder()" title="The folder the randomizer writes spoiler logs to: each new one loads by itself">📁 Folder</button>
+            <button class="tab-btn seed-btn" id="mdplus-btn" onclick="toggleMdplus()" title="Patch each new seed's ROM for MD+ (writes a separate '(MD+)' copy)">🎵 MD+: off</button>
+            <div id="seed-info-bar">
+                SEED <span class="seed-num" id="seed-num-display">—</span>
+                &nbsp;|&nbsp;
+                <span id="seed-flag-display">—</span>
+            </div>
+        </div>
+        <div class="bar-group bar-end">
+            <span class="group-label">Timer</span>
+            <div class="timer-container">
+                <div id="timer-display">00:00:00</div>
+                <button class="timer-btn" id="timer-toggle" onclick="toggleTimer()">START</button>
+                <button class="timer-btn" onclick="resetTimer()">RESET</button>
+            </div>
+        </div>
+        <div class="bar-group bar-tail">
+            <input type="file" id="bg-upload" accept="image/*" style="display:none" onchange="applyCustomBg(this)">
+            <button class="tab-btn" onclick="document.getElementById('bg-upload').click()" title="Pick a background image">🖼 Background</button>
+            <button class="tab-btn reset-btn" onclick="resetTracker()">RESET TRACKER</button>
+        </div>
     </div>
-
-        <div class="timer-container">
-    <div id="timer-display">00:00:00</div>
-    <button class="timer-btn" id="timer-toggle" onclick="toggleTimer()">START</button>
-    <button class="timer-btn" onclick="resetTimer()">RESET</button>
-</div>
-<button class="tab-btn reset-btn" onclick="resetTracker()">RESET TRACKER</button>
     <!-- the app's version, small in the menu's bottom-right corner -->
     <div id="app-version" style="position:absolute;right:12px;bottom:1px;font:10px/1 sans-serif;color:#6f8f96;
          opacity:0.8;pointer-events:none;user-select:none"></div>
@@ -785,8 +825,25 @@ h3 { margin-top: 0; border-bottom: 1px solid var(--border); padding-bottom: 5px;
 
 let wonderModeActive = false; 
 
-function toggleWonderMode() {
-    wonderModeActive = !wonderModeActive;
+// Party stats (HP/TP, ailments, run stats) are off unless turned on: they aren't allowed in races
+let statsShown = localStorage.getItem('psiv_stats_shown') === '1';
+function showStats() {
+    document.body.classList.toggle('stats-hidden', !statsShown);
+    const btn = document.getElementById('stats-btn');
+    if (btn) {
+        btn.textContent = statsShown ? '📊 Stats: on' : '📊 Stats: off';
+        btn.classList.toggle('active-mode', statsShown);
+    }
+    if (typeof fitMaps === 'function') fitMaps();
+}
+function toggleStats() {
+    statsShown = !statsShown;
+    localStorage.setItem('psiv_stats_shown', statsShown ? '1' : '0');
+    showStats();
+}
+
+function toggleWonderMode(on) {
+    wonderModeActive = typeof on === 'boolean' ? on : !wonderModeActive;
     const btn = document.getElementById('wonder-mode-btn');
     if (btn) btn.classList.toggle('active-mode', wonderModeActive);
     initObjectives();
@@ -921,6 +978,8 @@ function parseSpoilerFile(text) {
 
     // A ring hunt seed's log has an Objectives section with nothing in it: the goal is the five rings
     result.ringHunt = sawObjectives && result.objectives.length === 0;
+    // The flag string's first letter is the goal mode: W is Wonder (objectives stay hidden until done)
+    result.wonder = /^W/i.test(result.flagString || '');
 
     return result;
 }
@@ -963,6 +1022,7 @@ function loadSpoilerText(text) {
         forgetVisits();
         applyRetraceForSeed();
         applyRingHuntForSeed(true);
+        applyWonderForSeed();
 
         populateObjectivesFromSpoiler();
         updateSeedDisplay();
@@ -1059,6 +1119,7 @@ function loadSpoilerFile(input) {
         forgetVisits();
         applyRetraceForSeed();
         applyRingHuntForSeed(true);
+        applyWonderForSeed();
 
         populateObjectivesFromSpoiler();
         updateSeedDisplay();
@@ -1266,7 +1327,7 @@ function placeSeen(id) {
 function applyRetraceForSeed() {
     const on = swapsActive();
     document.body.classList.toggle('show-retrace', on);
-    const btn = document.querySelector('button[onclick*="toggleRetraceMode"]');
+    const btn = document.getElementById('retrance-btn');
     if (btn) btn.classList.toggle('retrace-active', on);
     spreadAll();
 }
@@ -1541,10 +1602,13 @@ function retranceLabel(id) {
 function switchMap(target, btn) {
     const container = document.getElementById('maps-container');
     if (!container) return;
+    if (target === 'auto') { target = autoMapTarget(); btn = document.querySelector(`.map-tab[data-map="${target}"]`); }
+    else if (btn && autoMap) { autoMap = false; localStorage.setItem('psiv_auto_map', '0'); }   // picked by hand
+    showAutoMapBtn();
     container.innerHTML = '';
     target === 'all' ? container.classList.remove('single-view') : container.classList.add('single-view');
     fitMaps();
-    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.map-tab').forEach(b => b.classList.remove('active'));
     if(btn) btn.classList.add('active');
     const planets = target === 'all' ? ['dezolis', 'motavia', 'rykros', 'space'] : [target];
 
@@ -1634,18 +1698,7 @@ function switchMap(target, btn) {
                 if (userNote.trim() !== "") tooltipText += `\nNote: ${userNote}`;
             }
 
-            if (spoilerData && spoilerData.bosses) {
-                const bossKey = l.title.toLowerCase().replace("'", "");
-                const altKeys = [l.id.replace(/_/g, ' ')];
-                let bossName = spoilerData.bosses[bossKey];
-                if (!bossName) {
-                    for (const ak of altKeys) {
-                        bossName = spoilerData.bosses[ak];
-                        if (bossName) break;
-                    }
-                }
-                if (bossName) tooltipText += `\nBoss: ${bossName}`;
-            }
+            // No boss names from the spoiler log in tooltips: that's a spoiler (they still link objectives)
 
             pin.title = `${l.title}\n${tooltipText}`;
 
@@ -1654,7 +1707,7 @@ function switchMap(target, btn) {
                 if (!isRetrance && !isAccessible && !isCleared) return;
                 clearedLocs[l.id] = !clearedLocs[l.id];
                 localStorage.setItem('ps4_cleared', JSON.stringify(clearedLocs));
-                switchMap(target, btn);
+                redrawMap();
             };
             // Right-click in Retrance Mode: type where this entrance leads (for seeds without a spoiler log)
             pin.oncontextmenu = (e) => {
@@ -1664,7 +1717,7 @@ function switchMap(target, btn) {
                 if (typed === null) return;
                 locState[l.id] = typed.trim();
                 localStorage.setItem('ps4_locations', JSON.stringify(locState));
-                switchMap(target, btn);
+                redrawMap();
             };
             box.appendChild(pin);
             const label = retranceLabel(l.id);
@@ -1705,15 +1758,13 @@ function makeCapsule(pin, id, hostAccessible, target, btn) {
     inner.className = `cap-half cap-inner ${done ? 'cleared' : (open ? 'accessible' : 'locked')}`;
     inner.textContent = RIDER_TAGS[id] + (left <= 0 ? '✓' : left);
     let tip = `${loc.title} (inside Zio's Fort)\nChests: ${loc.totalChests}\nRequirements: ${loc.req}`;
-    const boss = spoilerData && spoilerData.bosses && spoilerData.bosses[loc.title.toLowerCase()];
-    if (boss) tip += `\nBoss: ${boss}`;
     inner.title = tip;
     inner.onclick = (e) => {
         e.stopPropagation();
         if (!open && !done) return;
         clearedLocs[id] = !clearedLocs[id];
         localStorage.setItem('ps4_cleared', JSON.stringify(clearedLocs));
-        switchMap(target, btn);
+        redrawMap();
     };
     pin.classList.remove('cleared', 'boss-done', 'orange', 'accessible', 'locked');
     pin.classList.add('pin-capsule');
@@ -1724,6 +1775,54 @@ function makeCapsule(pin, id, hostAccessible, target, btn) {
 
 // ---- For streams: where you are, the party, run stats (all from the game, never from the spoiler) ----
 let herePlace = '';                                   // the <Place>_Entered flag of the map you're in
+
+// ---- The map follows you: Auto shows the world you're on; a new item that opens places shows all four for 30 s ----
+const ALL_MAPS_SECONDS = 30;
+let autoMap = localStorage.getItem('psiv_auto_map') !== '0';
+let hereWorld = '';                                   // motavia, dezolis, rykros or space, from the relay ("" unknown)
+let allMapsUntil = 0, allMapsTick = null;
+let itemsKnown = false;                               // the first read only says what you have: nothing is new yet
+
+function autoMapTarget() { return (Date.now() < allMapsUntil || !hereWorld) ? 'all' : hereWorld; }
+function restoreMap() {
+    if (autoMap) switchMap('auto');
+    else switchMap('all', document.getElementById('btn-all'));
+}
+function showAutoMapBtn() {
+    const btn = document.getElementById('auto-map-btn');
+    if (!btn) return;
+    const left = Math.ceil((allMapsUntil - Date.now()) / 1000);
+    btn.textContent = !autoMap ? '🛰 Auto Maps: off' : left > 0 ? `🛰 Auto Maps: ${left}s` : '🛰 Auto Maps: on';
+    btn.classList.toggle('active-mode', autoMap);
+}
+function toggleAutoMaps() {
+    autoMap = !autoMap;
+    localStorage.setItem('psiv_auto_map', autoMap ? '1' : '0');
+    if (!autoMap) { clearInterval(allMapsTick); allMapsTick = null; allMapsUntil = 0; }
+    followMap();
+}
+function followMap() {
+    showAutoMapBtn();
+    if (!autoMap) return;
+    const shown = document.querySelector('.map-tab.active');
+    if (!shown || shown.dataset.map !== autoMapTarget()) switchMap('auto');
+}
+// The items a pin needs (and, in Ring Hunt, the rings that open The Edge)
+function opensPlaces(item) {
+    if (item === 'Icedigger') return true;
+    if (ringHuntActive && /^(Algo|Mota|Dezo|Palm|Rykr) Ring$/.test(item)) return true;
+    return locationsData.some(l => l.req === item || (l.reqs || []).includes(item) || (l.either || []).includes(item));
+}
+function showAllMapsForAWhile() {
+    if (!autoMap) return;                             // a map picked by hand stays put
+    allMapsUntil = Date.now() + ALL_MAPS_SECONDS * 1000;
+    clearInterval(allMapsTick);
+    allMapsTick = setInterval(() => {
+        if (Date.now() >= allMapsUntil) { clearInterval(allMapsTick); allMapsTick = null; allMapsUntil = 0; }
+        followMap();
+    }, 1000);
+    followMap();
+}
 let runStats = JSON.parse(localStorage.getItem('psiv_run_stats')) || { battles: 0, wipes: 0, resets: 0, base: null };
 
 // The pin to ring: the place's own pin, or on a shuffled seed the entrance that leads there. Nurvus is inside Zio's Fort.
@@ -1948,9 +2047,10 @@ function applyGameData(newData) {
     if ('Run_Counts' in newData) countRun(newData['Run_Counts']);
     if (fromGame && Array.isArray(newData['Party']) && newData['Party'].length) showParty(newData['Party']);
     if ('Here' in newData && (newData['Here'] || '') !== herePlace) { herePlace = newData['Here'] || ''; markHere(); }
-    let changed = false;
+    if ('World' in newData && (newData['World'] || '') !== hereWorld) { hereWorld = newData['World'] || ''; followMap(); }
+    let changed = false, opened = false;
     for (const key in newData) {
-        if (['Remote_Toggle', 'Remote_Reset', 'Auto_Start', 'Auto_Stop', 'Auto_Stop_Ago', 'Here', 'Party', 'Run_Counts'].includes(key)) continue;
+        if (['Remote_Toggle', 'Remote_Reset', 'Auto_Start', 'Auto_Stop', 'Auto_Stop_Ago', 'Here', 'World', 'Party', 'Run_Counts'].includes(key)) continue;
         if (!fromGame && key !== 'Emulator_Connected' && key !== 'Game_Read') continue;
         // Re-entrance towns: checked when you walk in, and they stay checked (randomized entrances)
         if (key.endsWith('_Entered')) {
@@ -1958,10 +2058,13 @@ function applyGameData(newData) {
             if (newData[key] === true) localStorage.setItem('persistent_' + key, 'true');
         }
         if (state[key] !== newData[key]) {
+            if (itemsKnown && newData[key] === true && opensPlaces(key)) opened = true;
             state[key] = newData[key];
             changed = true;
         }
     }
+    if (fromGame) itemsKnown = true;
+    if (opened) showAllMapsForAWhile();
 
     if (changed) debouncedSave();
 }
@@ -1985,17 +2088,19 @@ function save() {
         initObjectives();
     }
     render(); 
-    const activeTab = document.querySelector('.tab-btn.active');
-    if (activeTab) {
-        const txt = activeTab.innerText.toLowerCase();
-        const target = txt.includes('all') ? 'all' : (txt.includes('space') ? 'space' : txt);
-        switchMap(target, activeTab); 
-    }
+    redrawMap();
+}
+
+// Draw the open map again (Auto Maps stays on)
+function redrawMap() {
+    if (autoMap) return switchMap('auto');
+    const activeTab = document.querySelector('.map-tab.active');
+    if (activeTab) switchMap(activeTab.dataset.map, activeTab);
 }
 
 function setRingHuntMode() {
     ringHuntActive = !ringHuntActive;
-    const btn = document.querySelector('.mode-btn');
+    const btn = document.getElementById('ring-mode-btn');
     if (btn) {
         btn.classList.toggle('active-mode', ringHuntActive);
         btn.style.backgroundColor = "";
@@ -2032,6 +2137,16 @@ function applyRingHuntForSeed(newSeed) {
         for (let i = 6; i <= 8; i++) objState[`obj-${i}`] = { text: '', active: false, linked: false };
     }
     if (ringHuntActive !== on) setRingHuntMode();
+}
+
+// Wonder Mode follows the loaded seed too: on for a Wonder seed (flag string starting with W), off for any other
+function isWonderSeed(d) {
+    if (!d || !d.seed) return false;
+    if (typeof d.wonder === 'boolean') return d.wonder;
+    return /^W/i.test(d.flagString || '');                             // a seed saved before wonder was recorded
+}
+function applyWonderForSeed() {
+    if (spoilerData && spoilerData.seed) toggleWonderMode(isWonderSeed(spoilerData));
 }
 
 let startTime, elapsedTime = 0, timerInterval, isRunning = false;
@@ -2106,8 +2221,8 @@ function initObjectives() {
         const input = document.createElement('input');
         input.className = 'obj-input';
         input.id = `obj-${i}`;
-        input.value = data.text;
-        input.placeholder = `Objective ${i}...`;
+        input.value = isWonderMasked ? '' : data.text;
+        input.placeholder = isWonderMasked ? '????????????' : `Objective ${i}...`;
 
         input.readOnly = isWonderMasked || (ringHuntActive && i <= 5);
         input.style.cursor = input.readOnly ? 'default' : 'text';
@@ -2123,6 +2238,7 @@ function initObjectives() {
             else div.classList.remove('done');
             saveObjectives();
             save();
+            if (wonderModeActive) initObjectives();   // ticked: it shows; unticked: it hides again
         };
 
         div.addEventListener('contextmenu', handleRightClick);
@@ -2160,11 +2276,12 @@ function saveObjectives() {
         if (input && cont) {
             const existing = objState[`obj-${i}`] || {};
             objState[`obj-${i}`] = { 
-                text: input.value, 
+                text: cont.classList.contains('wonder-masked') ? (existing.text || '') : input.value,   // a hidden one keeps its text
                 active: cont.classList.contains('done'),
                 locId: existing.locId || null,
                 clearedKey: existing.clearedKey || null,
                 linked: existing.linked || false,
+                autoTicked: existing.autoTicked,   // dropping it made syncLinkedObjectives untick a hand tick
             };
         }
     }
@@ -2187,6 +2304,9 @@ async function resetTracker() {
     }
 
     ringHuntActive = false;
+    itemsKnown = false;
+    clearInterval(allMapsTick); allMapsTick = null; allMapsUntil = 0;
+    followMap();
 
     state = {};
     locState = {};
@@ -2208,7 +2328,7 @@ async function resetTracker() {
         }
     });
 
-    const ringBtn = document.querySelector('.mode-btn');
+    const ringBtn = document.getElementById('ring-mode-btn');
     if (ringBtn) {
         ringBtn.classList.remove('active-mode');
     }
@@ -2220,13 +2340,14 @@ async function resetTracker() {
     }
 
     applyRingHuntForSeed(false);          // a ring hunt seed stays in Ring Hunt Mode
+    applyWonderForSeed();                 // and a Wonder seed in Wonder Mode
     populateObjectivesFromSpoiler();      // the seed stays loaded: its objectives come back, unticked
     updateSeedDisplay();
     initObjectives();
     render();
     resetTimer();
 
-    switchMap('all', document.getElementById('btn-all'));
+    restoreMap();
 }
 
 window.onload = () => {
@@ -2245,11 +2366,13 @@ window.onload = () => {
         }
     }
 
+    showStats();
     initResizeHandles();
     applyRingHuntForSeed(false);          // Ring Hunt Mode isn't saved: the loaded seed says whether it's on
+    applyWonderForSeed();                 // nor is Wonder Mode
     initObjectives(); 
     render(); 
-    switchMap('all', document.getElementById('btn-all')); 
+    restoreMap(); 
     startAutotracker(); 
 };
     </script>
