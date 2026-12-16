@@ -58,7 +58,10 @@
 
 /* Seed info bar */
 #seed-info-bar {
-    display: none;
+    display: flex;                 /* always there, one width: the buttons beside it never move */
+    width: 280px;
+    box-sizing: border-box;
+    overflow: hidden;
     align-items: center;
     gap: 8px;
     padding: 2px 10px;
@@ -322,7 +325,40 @@ body {
 .segmented .tab-btn { border-radius: 0; margin-left: -1px; }
 .segmented .tab-btn:first-child { border-radius: 8px 0 0 8px; margin-left: 0; }
 .segmented .tab-btn:last-child { border-radius: 0 8px 8px 0; }
-#auto-map-btn { min-width: 128px; }
+#auto-map-btn { min-width: 92px; }
+/* The game's name in the free space of the second row: gold logo colours from PSIV's title-screen palette */
+.psiv-title {
+    flex: 1 1 0; min-width: 0; overflow: visible; container-type: inline-size;
+    display: flex; align-items: center; justify-content: center;
+    user-select: none; pointer-events: none; white-space: nowrap;
+}
+.psiv-title-inner { display: flex; align-items: center; gap: 6px; }
+.psiv-logo { height: 52px; margin: -6px 0 -10px; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8)); }   /* taller than the row, without growing it */
+/* Profound Distortion in the IV's teal chrome (colours sampled from it). New Rocker: SIL Open Font License, images/NewRocker-OFL.txt */
+@font-face { font-family: 'PSIV Sub'; src: url('images/NewRocker-Regular.ttf') format('truetype'); }
+.psiv-title-sub {
+    margin-left: 4px; padding-left: 8px; border-left: 1px solid rgba(97, 220, 235, 0.3);
+    font: 13px/1.1 'PSIV Sub', "Palatino Linotype", Georgia, serif; letter-spacing: 1px;
+}
+.psiv-title-sub span {      /* each line its own shine, like the IV */
+    display: block;
+    background: linear-gradient(180deg, #e2f7fc 0%, #a2daeb 28%, #61dceb 48%, #2c9899 70%, #1b7872 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    -webkit-text-stroke: 0.3px #062824; filter: drop-shadow(0 1px 0 #000);
+}
+@container (max-width: 240px) { .psiv-title-inner { display: none; } }   /* too narrow: leave it out */
+/* On/off buttons: grey when off, a soft coloured outline when on (no bright fills) */
+.tab-bar .toggle-btn, .tab-bar .toggle-btn:hover {
+    color: #8a979b !important; background: rgba(255, 255, 255, 0.03) !important;
+    border-color: rgba(255, 255, 255, 0.14) !important; box-shadow: none !important;
+}
+.tab-bar .toggle-btn:hover { color: #c3cdd0 !important; border-color: rgba(255, 255, 255, 0.3) !important; }
+.tab-bar .toggle-btn.active-mode, .tab-bar .toggle-btn.retrace-active, .tab-bar .toggle-btn.seed-loaded {
+    color: #bfefff !important; background: rgba(0, 229, 255, 0.07) !important;
+    border-color: rgba(0, 229, 255, 0.65) !important; box-shadow: inset 0 0 0 1px rgba(0, 229, 255, 0.25) !important;
+}
+.segmented .toggle-btn { background: rgba(255, 255, 255, 0.05) !important; }   /* Auto: one more tab in the strip */
+.segmented .toggle-btn.active-mode { position: relative; z-index: 2; }
 .map-tab.active { background: rgba(0, 229, 255, 0.2); border-color: var(--accent); color: #fff; position: relative; z-index: 1; }
 .tab-bar .timer-container { padding: 2px 10px; background: rgba(0, 0, 0, 0.4); border-color: rgba(255, 255, 255, 0.1); }
 .tab-bar #timer-display { font-size: 16px; min-width: 80px; }
@@ -751,15 +787,22 @@ h3 { margin-top: 0; border-bottom: 1px solid var(--border); padding-bottom: 5px;
                 <button class="tab-btn map-tab" data-map="dezolis" onclick="switchMap('dezolis', this)">Dezolis</button>
                 <button class="tab-btn map-tab" data-map="rykros" onclick="switchMap('rykros', this)">Rykros</button>
                 <button class="tab-btn map-tab" data-map="space" onclick="switchMap('space', this)">Outer Space</button>
+                <button class="tab-btn toggle-btn" id="auto-map-btn" onclick="toggleAutoMaps()" title="Auto: the map follows the world you're on. A new item that opens places shows all four maps for 30 seconds. Picking a map by hand turns this off.">🛰 Auto</button>
             </div>
         </div>
         <div class="bar-group">
             <span class="group-label">Modes</span>
-            <button class="tab-btn mode-btn" id="ring-mode-btn" onclick="setRingHuntMode()" title="Objectives become the five rings">Ring Hunt</button>
-            <button class="tab-btn mode-btn" id="wonder-mode-btn" onclick="toggleWonderMode()" title="Objectives stay hidden until they're done">Wonder</button>
-            <button class="tab-btn mode-btn" id="retrance-btn" onclick="toggleRetraceMode(this)" title="Shuffled entrances: pins show where each entrance leads">Retrance</button>
-            <button class="tab-btn mode-btn" id="auto-map-btn" onclick="toggleAutoMaps()" title="The map follows the world you're on. A new item that opens places shows all four maps for 30 seconds. Picking a map by hand turns this off.">🛰 Auto Maps: on</button>
-            <button class="tab-btn mode-btn" id="stats-btn" onclick="toggleStats()" title="The Party panel: HP/TP, ailments and run stats. Keep it off in races.">📊 Stats: off</button>
+            <button class="tab-btn toggle-btn" id="ring-mode-btn" onclick="setRingHuntMode()" title="Objectives become the five rings">Ring Hunt</button>
+            <button class="tab-btn toggle-btn" id="wonder-mode-btn" onclick="toggleWonderMode()" title="Objectives stay hidden until they're done">Wonder</button>
+            <button class="tab-btn toggle-btn" id="retrance-btn" onclick="toggleRetraceMode(this)" title="Shuffled entrances: pins show where each entrance leads">Retrance</button>
+        </div>
+        <div class="bar-group bar-end">
+            <span class="group-label">Timer</span>
+            <div class="timer-container">
+                <div id="timer-display">00:00:00</div>
+                <button class="timer-btn" id="timer-toggle" onclick="toggleTimer()">START</button>
+                <button class="timer-btn" onclick="resetTimer()">RESET</button>
+            </div>
         </div>
     </div>
 
@@ -770,22 +813,21 @@ h3 { margin-top: 0; border-bottom: 1px solid var(--border); padding-bottom: 5px;
             <button class="tab-btn seed-btn" id="seed-select-btn" onclick="selectSeed()" title="Load a spoiler log">📄 Select</button>
             <button class="tab-btn seed-btn" id="seed-roll-btn" onclick="rollSeed()" title="Open the randomizer to roll a new seed">🎲 Roll</button>
             <button class="tab-btn seed-btn" id="seed-folder-btn" onclick="pickSeedFolder()" title="The folder the randomizer writes spoiler logs to: each new one loads by itself">📁 Folder</button>
-            <button class="tab-btn seed-btn" id="mdplus-btn" onclick="toggleMdplus()" title="Patch each new seed's ROM for MD+ (writes a separate '(MD+)' copy)">🎵 MD+: off</button>
+            <button class="tab-btn toggle-btn" id="mdplus-btn" onclick="toggleMdplus()" title="Patch each new seed's ROM for MD+ (writes a separate '(MD+)' copy)">🎵 MD+: off</button>
             <div id="seed-info-bar">
                 SEED <span class="seed-num" id="seed-num-display">—</span>
                 &nbsp;|&nbsp;
                 <span id="seed-flag-display">—</span>
             </div>
         </div>
-        <div class="bar-group bar-end">
-            <span class="group-label">Timer</span>
-            <div class="timer-container">
-                <div id="timer-display">00:00:00</div>
-                <button class="timer-btn" id="timer-toggle" onclick="toggleTimer()">START</button>
-                <button class="timer-btn" onclick="resetTimer()">RESET</button>
+        <button class="tab-btn toggle-btn" id="stats-btn" onclick="toggleStats()" title="The Party panel: HP/TP, ailments and run stats. Keep it off in races.">📊 Stats: off</button>
+        <div class="psiv-title" aria-label="Phantasy Star IV: Profound Distortion">
+            <div class="psiv-title-inner">
+                <img class="psiv-logo" src="images/ps4logo.png" alt="">
+                <span class="psiv-title-sub"><span>PROFOUND</span><span>DISTORTION</span></span>
             </div>
         </div>
-        <div class="bar-group bar-tail">
+        <div class="bar-group bar-end bar-tail">
             <input type="file" id="bg-upload" accept="image/*" style="display:none" onchange="applyCustomBg(this)">
             <button class="tab-btn" onclick="document.getElementById('bg-upload').click()" title="Pick a background image">🖼 Background</button>
             <button class="tab-btn reset-btn" onclick="resetTracker()">RESET TRACKER</button>
@@ -1792,7 +1834,7 @@ function showAutoMapBtn() {
     const btn = document.getElementById('auto-map-btn');
     if (!btn) return;
     const left = Math.ceil((allMapsUntil - Date.now()) / 1000);
-    btn.textContent = !autoMap ? '🛰 Auto Maps: off' : left > 0 ? `🛰 Auto Maps: ${left}s` : '🛰 Auto Maps: on';
+    btn.textContent = autoMap && left > 0 ? `🛰 Auto ${left}s` : '🛰 Auto';
     btn.classList.toggle('active-mode', autoMap);
 }
 function toggleAutoMaps() {

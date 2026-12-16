@@ -88,7 +88,7 @@ The tracker can start the randomizer for you and load each new seed by itself.
 - **Layout:** the maps fill the window and grow with it; Items and Objectives sit in a column on the right. Drag the
   column's left edge to make it wider or narrower (it's remembered).
 - **Maps:** the map buttons cycle through each map at a larger size, or keep them all grouped.
-- **🛰 Auto Maps** (on by default): the map follows the world you're on (Motavia, Dezolis, Rykros or space). Getting
+- **🛰 Auto** (the last map tab, on by default): the map follows the world you're on (Motavia, Dezolis, Rykros or space). Getting
   an item that opens places (Hydrofoil, Plate Key, Sapphire...) shows all four maps for 30 seconds, counted down on
   the button. Picking a map by hand turns Auto Maps off; click it to turn it back on.
 - **Modes:** Ring Hunt, Wonder (objectives hidden until done) and Retrance turn on by themselves for the seed you

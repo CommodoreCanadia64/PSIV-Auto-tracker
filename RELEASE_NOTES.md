@@ -1,5 +1,17 @@
 Auto-tracker for the Phantasy Star IV "Profound Distortion" randomizer, for BizHawk or RetroArch.
 
+## New in v2.6.1
+
+### Look
+- **The Phantasy Star IV logo** in the top bar, with *Profound Distortion* beside it in the IV's teal chrome.
+- **🛰 Auto is now the last tab of the map strip**, right after Outer Space.
+- **On/off buttons are grey when off and get a soft teal outline when on** (Auto, Ring Hunt, Wonder, Retrance, MD+,
+  Stats), instead of bright red and purple fills.
+- **The seed box is always shown and always the same width**, so the buttons beside it never move. The Timer is back
+  at the right of the first row, and Stats sits after the seed box.
+
+The *Profound Distortion* lettering uses the New Rocker font (SIL Open Font License, `images/NewRocker-OFL.txt`).
+
 ## New in v2.6.0
 
 ### Maps follow you
