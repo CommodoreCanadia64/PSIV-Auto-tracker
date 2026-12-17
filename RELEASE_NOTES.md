@@ -1,5 +1,24 @@
 Auto-tracker for the Phantasy Star IV "Profound Distortion" randomizer, for BizHawk or RetroArch.
 
+## New in v2.7.0
+
+### Maps
+- **Every pin has a label**, on every seed: the full place name on a single planet, a 4-letter code on All Planets
+  (AIED, KADA, PIAT...). Labels find a clear spot near their pin, with a short line back to it when they have to move.
+  Pins never move: they stay on the real spots.
+- **Retrance:** a door's grey label turns into the teal **→ destination** badge once you've been through it. Doors
+  you haven't been through keep their own name and a **?**, so nothing is spoiled.
+- **Towns are diamonds, dungeons are circles.** A town's chest count still shows inside its diamond.
+- **Motavia's Zelan pin is labelled Machine Center/Zelan** (MACH/ZELA on All Planets).
+- **Each map has its world's name** in the bottom-right corner, in the world's colour.
+- **The maps grow to fill the panel**, with no empty bands above and below.
+
+### Top bar
+- **⚙ Settings** holds Auto Maps, Labels, Stats, MD+ and Background, which frees up the second row.
+- **The logo is centred in the free space** of the top bar, and fits at smaller window sizes.
+- **The connection indicator is just its light**; hover it to see Connected or Disconnected.
+- **Outer Space is now Space** in the map strip.
+
 ## New in v2.6.1
 
 ### Look

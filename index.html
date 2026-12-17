@@ -325,15 +325,28 @@ body {
 .segmented .tab-btn { border-radius: 0; margin-left: -1px; }
 .segmented .tab-btn:first-child { border-radius: 8px 0 0 8px; margin-left: 0; }
 .segmented .tab-btn:last-child { border-radius: 0 8px 8px 0; }
-#auto-map-btn { min-width: 92px; }
-/* The game's name in the free space of the second row: gold logo colours from PSIV's title-screen palette */
+/* Connection: just the light; what it means is in its tooltip */
+.tab-bar #status-group { padding: 0 8px; height: 26px; box-sizing: border-box; pointer-events: auto; }
+.tab-bar #status-led { margin-right: 0; }
+.tab-bar #status-text { display: none; }
+.tab-bar { z-index: 50; }                       /* the Settings menu opens over the maps */
+.settings-wrap { position: relative; }
+.settings-menu {
+    display: none; position: absolute; right: 0; top: calc(100% + 6px); z-index: 1000; min-width: 170px;
+    flex-direction: column; gap: 6px; padding: 8px;
+    background: rgba(5, 12, 14, 0.97); border: 1px solid rgba(0, 229, 255, 0.4); border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+}
+.settings-menu.open { display: flex; }
+.settings-menu .tab-btn { width: 100%; text-align: left; }
+/* The game's name, centred (by placeTitle) in the free space both rows leave between their left and right groups: gold logo colours from PSIV's title-screen palette */
 .psiv-title {
-    flex: 1 1 0; min-width: 0; overflow: visible; container-type: inline-size;
+    position: absolute; top: 0; bottom: 0; left: 50%; width: 0; overflow: visible; container-type: inline-size;
     display: flex; align-items: center; justify-content: center;
     user-select: none; pointer-events: none; white-space: nowrap;
 }
 .psiv-title-inner { display: flex; align-items: center; gap: 6px; }
-.psiv-logo { height: 52px; margin: -6px 0 -10px; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8)); }   /* taller than the row, without growing it */
+.psiv-logo { height: 52px; margin: -6px 0 -10px; position: relative; top: -4px; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8)); }   /* taller than the row, without growing it */
 /* Profound Distortion in the IV's teal chrome (colours sampled from it). New Rocker: SIL Open Font License, images/NewRocker-OFL.txt */
 @font-face { font-family: 'PSIV Sub'; src: url('images/NewRocker-Regular.ttf') format('truetype'); }
 .psiv-title-sub {
@@ -346,7 +359,6 @@ body {
     -webkit-background-clip: text; background-clip: text; color: transparent;
     -webkit-text-stroke: 0.3px #062824; filter: drop-shadow(0 1px 0 #000);
 }
-@container (max-width: 240px) { .psiv-title-inner { display: none; } }   /* too narrow: leave it out */
 /* On/off buttons: grey when off, a soft coloured outline when on (no bright fills) */
 .tab-bar .toggle-btn, .tab-bar .toggle-btn:hover {
     color: #8a979b !important; background: rgba(255, 255, 255, 0.03) !important;
@@ -436,6 +448,34 @@ body.show-retrace .map-pin.retrace-only { display: flex !important; }   /* pins 
     color: #fff; font: bold 10px/1 Arial, sans-serif; padding: 2px 3px; text-transform: uppercase;
 }
 .pin-badge.badge-lg { font-size: 12px; }
+/* Place names: the same box as a Retrance badge, with a grey outline (the Labels button). In Retrance Mode a door's
+   name gives way to the teal badge once you know where it leads. */
+.pin-label {
+    position: absolute; z-index: 11; pointer-events: none; white-space: nowrap;
+    background: #000; border: 1px solid #8a979b; border-radius: 3px;
+    color: #fff; font: bold 10px/1 Arial, sans-serif; padding: 2px 3px; text-transform: uppercase;
+}
+.pin-label.label-lg { font-size: 12px; }
+.pin-label.dim { opacity: 0.6; }
+.pin-leader.plain { background: #8a979b; }
+body.labels-off .pin-label, body.labels-off .pin-leader.plain { display: none !important; }
+/* The world's name in each map's bottom-right corner, in its border colour */
+.world-tag {
+    position: absolute; right: 6px; bottom: 6px; z-index: 9; pointer-events: none; user-select: none;
+    background: rgba(0, 0, 0, 0.75); border: 1px solid currentColor; border-radius: 4px;
+    font: bold 11px/1 Arial, sans-serif; letter-spacing: 1.5px; text-transform: uppercase; padding: 3px 6px;
+    text-shadow: none;
+}
+.single-view .world-tag { font-size: 14px; padding: 4px 8px; }
+.loc-motavia .world-tag { color: #ff8800; }
+.loc-dezolis .world-tag { color: #00aaff; }
+.loc-rykros .world-tag { color: #ff00ff; }
+.loc-space .world-tag { color: #ffffff; }
+/* Towns: a diamond (dungeons stay round); a town's chest count stays upright inside it */
+.map-pin.pin-town { transform: translate(-50%, -50%) rotate(45deg); border-radius: 2px; }
+.map-pin.pin-sm.pin-town { width: 13px; height: 13px; }
+.map-pin.pin-lg.pin-town { width: 19px; height: 19px; }
+.map-pin.pin-town .town-num { transform: rotate(-45deg); }
 /* Party (from the game, once a run is read) and run stats */
 #party-list { display: flex; flex-direction: column; gap: 3px; }
 .party-row { display: grid; grid-template-columns: 62px 38px 1fr 62px; align-items: center; column-gap: 6px;
@@ -775,7 +815,7 @@ h3 { margin-top: 0; border-bottom: 1px solid var(--border); padding-bottom: 5px;
 <body onkeydown="handleGlobalKeys(event)">
     <div class="tab-bar">
     <div class="bar-row">
-        <div id="status-group">
+        <div id="status-group" title="Disconnected">
             <span id="status-led"></span>
             <span id="status-text">Disconnected</span>
         </div>
@@ -786,8 +826,7 @@ h3 { margin-top: 0; border-bottom: 1px solid var(--border); padding-bottom: 5px;
                 <button class="tab-btn map-tab" data-map="motavia" onclick="switchMap('motavia', this)">Motavia</button>
                 <button class="tab-btn map-tab" data-map="dezolis" onclick="switchMap('dezolis', this)">Dezolis</button>
                 <button class="tab-btn map-tab" data-map="rykros" onclick="switchMap('rykros', this)">Rykros</button>
-                <button class="tab-btn map-tab" data-map="space" onclick="switchMap('space', this)">Outer Space</button>
-                <button class="tab-btn toggle-btn" id="auto-map-btn" onclick="toggleAutoMaps()" title="Auto: the map follows the world you're on. A new item that opens places shows all four maps for 30 seconds. Picking a map by hand turns this off.">🛰 Auto</button>
+                <button class="tab-btn map-tab" data-map="space" onclick="switchMap('space', this)">Space</button>
             </div>
         </div>
         <div class="bar-group">
@@ -813,26 +852,33 @@ h3 { margin-top: 0; border-bottom: 1px solid var(--border); padding-bottom: 5px;
             <button class="tab-btn seed-btn" id="seed-select-btn" onclick="selectSeed()" title="Load a spoiler log">📄 Select</button>
             <button class="tab-btn seed-btn" id="seed-roll-btn" onclick="rollSeed()" title="Open the randomizer to roll a new seed">🎲 Roll</button>
             <button class="tab-btn seed-btn" id="seed-folder-btn" onclick="pickSeedFolder()" title="The folder the randomizer writes spoiler logs to: each new one loads by itself">📁 Folder</button>
-            <button class="tab-btn toggle-btn" id="mdplus-btn" onclick="toggleMdplus()" title="Patch each new seed's ROM for MD+ (writes a separate '(MD+)' copy)">🎵 MD+: off</button>
             <div id="seed-info-bar">
                 SEED <span class="seed-num" id="seed-num-display">—</span>
                 &nbsp;|&nbsp;
                 <span id="seed-flag-display">—</span>
             </div>
         </div>
-        <button class="tab-btn toggle-btn" id="stats-btn" onclick="toggleStats()" title="The Party panel: HP/TP, ailments and run stats. Keep it off in races.">📊 Stats: off</button>
-        <div class="psiv-title" aria-label="Phantasy Star IV: Profound Distortion">
+        <div class="bar-group bar-end bar-tail">
+            <div class="settings-wrap">
+                <button class="tab-btn" id="settings-btn" onclick="toggleSettings(event)" title="Settings">⚙ Settings</button>
+                <div class="settings-menu" id="settings-menu" onclick="event.stopPropagation()">
+                    <button class="tab-btn toggle-btn" id="auto-map-btn" onclick="toggleAutoMaps()" title="Auto: the map follows the world you're on. A new item that opens places shows all four maps for 30 seconds. Picking a map by hand turns this off.">🛰 Auto Maps: on</button>
+                    <button class="tab-btn toggle-btn" id="labels-btn" onclick="toggleLabels()" title="Place names beside the pins (short codes on All Planets)">🏷 Labels: on</button>
+                    <button class="tab-btn toggle-btn" id="stats-btn" onclick="toggleStats()" title="The Party panel: HP/TP, ailments and run stats. Keep it off in races.">📊 Stats: off</button>
+                    <button class="tab-btn toggle-btn" id="mdplus-btn" onclick="toggleMdplus()" title="Patch each new seed's ROM for MD+ (writes a separate '(MD+)' copy)">🎵 MD+: off</button>
+                    <input type="file" id="bg-upload" accept="image/*" style="display:none" onchange="applyCustomBg(this)">
+                    <button class="tab-btn" onclick="document.getElementById('bg-upload').click()" title="Pick a background image">🖼 Background</button>
+                </div>
+            </div>
+            <button class="tab-btn reset-btn" onclick="resetTracker()">RESET TRACKER</button>
+        </div>
+    </div>
+        <div class="psiv-title" id="psiv-title" aria-label="Phantasy Star IV: Profound Distortion">
             <div class="psiv-title-inner">
                 <img class="psiv-logo" src="images/ps4logo.png" alt="">
                 <span class="psiv-title-sub"><span>PROFOUND</span><span>DISTORTION</span></span>
             </div>
         </div>
-        <div class="bar-group bar-end bar-tail">
-            <input type="file" id="bg-upload" accept="image/*" style="display:none" onchange="applyCustomBg(this)">
-            <button class="tab-btn" onclick="document.getElementById('bg-upload').click()" title="Pick a background image">🖼 Background</button>
-            <button class="tab-btn reset-btn" onclick="resetTracker()">RESET TRACKER</button>
-        </div>
-    </div>
     <!-- the app's version, small in the menu's bottom-right corner -->
     <div id="app-version" style="position:absolute;right:12px;bottom:1px;font:10px/1 sans-serif;color:#6f8f96;
          opacity:0.8;pointer-events:none;user-select:none"></div>
@@ -1371,7 +1417,7 @@ function applyRetraceForSeed() {
     document.body.classList.toggle('show-retrace', on);
     const btn = document.getElementById('retrance-btn');
     if (btn) btn.classList.toggle('retrace-active', on);
-    spreadAll();
+    redrawMap();
 }
 
 // Two-zone pins: the boss (its key in autoClearMapping) greys the inside and leaves a green ring; the key item chest
@@ -1400,16 +1446,18 @@ function initResizeHandles() {
     });
 }
 
-// Maps keep their 1.6 shape and grow to fill the space they have: 2 x 2 for All Planets, one big one otherwise
+// Maps grow to fill the space they have: 2 x 2 for All Planets, one big one otherwise
 function fitMaps() {
     const wrap = document.getElementById('map-resizer-wrap');
     const cont = document.getElementById('maps-container');
     if (!wrap || !cont) return;
     const W = wrap.clientWidth - 26, H = wrap.clientHeight - 26, gap = 10;   // padding, borders
     const single = cont.classList.contains('single-view');
-    const w = single ? Math.min(W, H * 1.6) : Math.min((W - gap) / 2, (H - gap) / 2 * 1.6);
+    // Fill the room there is, with the shape kept between 1.3 and 1.9 wide (pins sit in % so they stay put)
+    const cw = single ? W : (W - gap) / 2, ch = single ? H : (H - gap) / 2;
+    const w = Math.min(cw, ch * 1.9), h = Math.min(ch, w / 1.3);
     cont.style.setProperty('--map-w', Math.floor(w) + 'px');
-    cont.style.setProperty('--map-h', Math.floor(w / 1.6) + 'px');
+    cont.style.setProperty('--map-h', Math.floor(h) + 'px');
     spreadAll();
 }
 window.addEventListener('DOMContentLoaded', () => {
@@ -1633,6 +1681,92 @@ function fitItemLabels(box) {
 // Where a pin's entrance really leads, for its Retrance badge: the seed's swap once you've been there, else what
 // you typed for it (right-click the pin), else nothing
 function shortName(title) { return title.replace(' - Retrance', '').replace('Tyler/Hangar', 'Tyler'); }
+// Towns are diamonds, dungeons circles (the map spot's own kind, also on a shuffled-entrance seed)
+const TOWNS = new Set(['aiedo', 'birth', 'kadary', 'retrace-krup', 'mile', 'molcum', 'monsen', 'retrace-nalya', 'piata',
+    'retrace-termi', 'tonoe', 'retrace-torinco', 'retrace-uzo', 'esper', 'gumbious', 'retrace-jut', 'retrace-meese',
+    'retrace-raja', 'reshel', 'retrace-ryuon', 'hanger', 'retrace-zosa']);
+// Short codes (4 letters) for the All Planets view
+const PLACE_CODES = {
+    aiedo: 'AIED', bio: 'BIOP', birth: 'BIRT', kadary: 'KADA', 'retrace-krup': 'KRUP', ladea: 'LADE', mile: 'MILE',
+    molcum: 'MOLC', monsen: 'MONS', 'retrace-nalya': 'NALY', nurvus: 'NURV', passageway: 'PASS', piata: 'PIAT',
+    plate: 'PLAT', rappy: 'RAPP', soldiers: 'SOLD', 'retrace-termi': 'TERM', edge: 'EDGE', tonoe: 'TONO',
+    'retrace-torinco': 'TORI', 'retrace-uzo': 'UZO', vahal: 'VAHA', valley: 'VALL', wreckage: 'WREC', zelan_space: 'ZELA',
+    ziofort: 'ZIO', climate: 'CLIM', esper: 'ESPE', garuberk: 'GARU', gumbious: 'GUMB', 'retrace-jut': 'JUT',
+    'retrace-meese': 'MEES', myst: 'MYST', 'retrace-raja': 'RAJA', reshel: 'RESH', 'retrace-ryuon': 'RYUO', hanger: 'TYLE',
+    weapon: 'WEAP', 'retrace-zosa': 'ZOSA', silence: 'SILE', anger: 'ANGE', courage: 'COUR', strength: 'STRE',
+    air_castle: 'AIRC', air_castle_basement: 'BSMT', kuran: 'KURA'
+};
+function placeName(id, short, planet) {
+    // Motavia's Zelan pin is the Machine Center, the way up to Zelan
+    if (id === 'zelan_space' && planet === 'motavia') return short ? 'MACH/ZELA' : 'Machine Center/Zelan';
+    const loc = locationsData.find(x => x.id === id);
+    if (!loc) return id;
+    const one = i => short ? (PLACE_CODES[i] || i.slice(0, 3).toUpperCase())
+                           : shortName((locationsData.find(x => x.id === i) || {}).title || i);
+    return RIDERS[id] ? `${one(id)}/${one(RIDERS[id])}` : one(id);   // Zio's Fort + Nurvus share a pin
+}
+// The label beside a pin: its place name, or in Retrance Mode "→ where it leads" once that's known
+function pinLabelText(id, short, planet) {
+    if (document.body.classList.contains('show-retrace')) {
+        if (isSwapEntrance(id) && placeSeen(swapDest(id))) return { text: '→ ' + placeName(swapDest(id), short), dest: true };
+        const typed = retranceLabel(id);
+        if (typed) return { text: '→ ' + typed, dest: true };
+    }
+    return { text: placeName(id, short, planet), dest: false };
+}
+let labelsShown = localStorage.getItem('psiv_labels') !== '0';
+function showLabels() {
+    document.body.classList.toggle('labels-off', !labelsShown);
+    const btn = document.getElementById('labels-btn');
+    if (btn) { btn.classList.toggle('active-mode', labelsShown); btn.textContent = labelsShown ? '🏷 Labels: on' : '🏷 Labels: off'; }
+    spreadAll();
+}
+function toggleLabels() {
+    labelsShown = !labelsShown;
+    localStorage.setItem('psiv_labels', labelsShown ? '1' : '0');
+    showLabels();
+}
+window.addEventListener('DOMContentLoaded', showLabels);
+// The ⚙ Settings menu: opens under its button, closes on a click anywhere else
+// The logo sits in the middle of the gap between the groups on the left and those on the right, across both rows
+function placeTitle() {
+    const bar = document.querySelector('.tab-bar'), t = document.getElementById('psiv-title');
+    if (!bar || !t) return;
+    const b = bar.getBoundingClientRect(), pad = 12, need = t.firstElementChild.offsetWidth + 2 * pad;
+    const gap = row => {                       // the free stretch of one row, between its left and right groups
+        let left = 0, right = b.width;
+        const kids = [...row.children], end = kids.findIndex(k => k.classList.contains('bar-end'));
+        kids.forEach((k, i) => {
+            const r = k.getBoundingClientRect();
+            if (end < 0 || i < end) left = Math.max(left, r.right - b.left);
+            else right = Math.min(right, r.left - b.left);
+        });
+        const rr = row.getBoundingClientRect();
+        return { left, right, top: rr.top - b.top, bottom: rr.bottom - b.top };
+    };
+    const rows = [...bar.querySelectorAll('.bar-row')].map(gap);
+    const both = { left: Math.max(...rows.map(r => r.left)), right: Math.min(...rows.map(r => r.right)),
+                   top: 0, bottom: b.height };
+    const last = rows[rows.length - 1];
+    const spot = both.right - both.left >= need ? both : last.right - last.left >= need ? last : null;
+    t.style.visibility = spot ? 'visible' : 'hidden';
+    if (!spot) return;
+    t.style.left = (spot.left + pad) + 'px';
+    t.style.width = (spot.right - spot.left - 2 * pad) + 'px';
+    t.style.top = spot.top + 'px';
+    t.style.bottom = (b.height - spot.bottom) + 'px';
+}
+window.addEventListener('DOMContentLoaded', () => {
+    const bar = document.querySelector('.tab-bar');
+    if (bar && window.ResizeObserver) new ResizeObserver(placeTitle).observe(bar);
+    placeTitle();
+    if (document.fonts) document.fonts.ready.then(placeTitle);
+});
+function toggleSettings(e) {
+    if (e) e.stopPropagation();
+    document.getElementById('settings-menu').classList.toggle('open');
+}
+document.addEventListener('click', () => { const m = document.getElementById('settings-menu'); if (m) m.classList.remove('open'); });
 function retranceLabel(id) {
     if (isSwapEntrance(id)) {
         const src = swapDest(id);
@@ -1661,6 +1795,10 @@ function switchMap(target, btn) {
         box.style.backgroundImage = `url('${mapData[p]}')`;
         box.style.aspectRatio = `${dim.w} / ${dim.h}`;
         container.appendChild(box);
+        const tag = document.createElement('div');                  // the world's name, bottom right
+        tag.className = 'world-tag';
+        tag.textContent = { motavia: 'Motavia', dezolis: 'Dezolis', rykros: 'Rykros', space: 'Space' }[p];
+        box.appendChild(tag);
         
         locationsData.filter(l => l.planet === p).forEach(l => {
             if (Object.values(RIDERS).includes(l.id)) return;      // drawn as a tag on its host's pin
@@ -1762,14 +1900,19 @@ function switchMap(target, btn) {
                 redrawMap();
             };
             box.appendChild(pin);
-            const label = retranceLabel(l.id);
-            if (label) {
-                const badge = document.createElement('span');
-                badge.className = `pin-badge retrace-only ${target === 'all' ? '' : 'badge-lg'}`;
-                badge.textContent = label;
-                box.appendChild(badge);
-                pin._badge = badge;
+            if (TOWNS.has(l.id) && !(seen && RIDERS[src])) {           // a diamond; its number stays upright
+                pin.classList.add('pin-town');
+                if (pin.textContent) { const n = document.createElement('span'); n.className = 'town-num';
+                                       n.textContent = pin.textContent; pin.textContent = ''; pin.appendChild(n); }
             }
+            const lab = pinLabelText(l.id, target === 'all', p);
+            const badge = document.createElement('span');
+            badge.className = lab.dest ? `pin-badge ${target === 'all' ? '' : 'badge-lg'}`
+                : `pin-label ${target === 'all' ? '' : 'label-lg'} ${logicClass === 'cleared' ? 'dim' : ''}`;
+            if (isRetrance) badge.classList.add('retrace-only');
+            badge.textContent = lab.text;
+            box.appendChild(badge);
+            pin._badge = badge;
             pin.dataset.x = l.x / dim.w;
             pin.dataset.y = l.y / dim.h;
             if (seen && RIDERS[src]) makeCapsule(pin, RIDERS[src], isAccessible, target, btn);
@@ -1834,7 +1977,7 @@ function showAutoMapBtn() {
     const btn = document.getElementById('auto-map-btn');
     if (!btn) return;
     const left = Math.ceil((allMapsUntil - Date.now()) / 1000);
-    btn.textContent = autoMap && left > 0 ? `🛰 Auto ${left}s` : '🛰 Auto';
+    btn.textContent = !autoMap ? '🛰 Auto Maps: off' : left > 0 ? `🛰 Auto Maps: on (${left}s)` : '🛰 Auto Maps: on';
     btn.classList.toggle('active-mode', autoMap);
 }
 function toggleAutoMaps() {
@@ -1929,7 +2072,7 @@ function showRunStats() {
         `<span>Resets <b>${runStats.resets}</b></span><span title="Profound Darkness's last form casting Canceling">PD3 Cancels <b>${runStats.cancels || 0}</b></span>`;
 }
 
-// Retrance badges: pins stay on their real spots; each badge takes the nearest clear spot around its pin (no badge
+// Labels and Retrance badges: pins stay on their real spots; each label takes the nearest clear spot around its pin (no badge
 // or pin under it) and, when that's out from the pin, a short line points back to it. Runs on every draw, resize and
 // Retrance toggle.
 function spreadPins(box) {
@@ -1957,16 +2100,23 @@ function spreadPins(box) {
         a.p.style.left = a.x + 'px';
     });
     const taken = shown.map(boxOf);
+    const tag = box.querySelector('.world-tag');                    // place labels clear of the world's name too
+    if (tag) taken.push({ x1: tag.offsetLeft, y1: tag.offsetTop, x2: tag.offsetLeft + tag.offsetWidth,
+                          y2: tag.offsetTop + tag.offsetHeight });
     const overlap = (x, y, w, h) => taken.reduce((n, t) => n + Math.max(0, Math.min(x + w, t.x2) - Math.max(x, t.x1)) *
                                                             Math.max(0, Math.min(y + h, t.y2) - Math.max(y, t.y1)), 0);
     const dirs = [[1, 0], [-1, 0], [0, -1], [0, 1], [0.8, -0.6], [-0.8, -0.6], [0.8, 0.6], [-0.8, 0.6]];
-    shown.forEach(a => {
+    const under = [[0, 1], [0, -1], [1, 0], [-1, 0], [0.8, 0.6], [-0.8, 0.6], [0.8, -0.6], [-0.8, -0.6]];
+    // Retrance badges pick their spots first; plain names go under their pin when there's room
+    const isPlain = a => a.p._badge && a.p._badge.classList.contains('pin-label');
+    [...shown].sort((a, b) => isPlain(a) - isPlain(b)).forEach(a => {
         const bd = a.p._badge;
         if (!bd || getComputedStyle(bd).display === 'none') return;
+        const plain = isPlain(a);
         const bw = bd.offsetWidth, bh = bd.offsetHeight, g = 3;
         let best = null, bestHit = Infinity;
         for (const out of [0, 10, 20, 32, 46, 62, 80]) {
-            for (const [dx, dy] of dirs) {
+            for (const [dx, dy] of (plain ? under : dirs)) {
                 let x = a.x + dx * (a.rw + g + out + bw / 2) - bw / 2;
                 let y = a.y + dy * (a.r + g + out + bh / 2) - bh / 2;
                 x = Math.max(1, Math.min(W - bw - 1, x)); y = Math.max(1, Math.min(H - bh - 1, y));
@@ -1983,7 +2133,7 @@ function spreadPins(box) {
         const len = Math.hypot(nx - a.x, ny - a.y);
         if (len > a.r + 1) {                                         // any gap gets a line
             const line = document.createElement('div');
-            line.className = 'pin-leader retrace-only';
+            line.className = `pin-leader ${plain ? 'plain' : ''} ${bd.classList.contains('retrace-only') ? 'retrace-only' : ''}`;
             line.style.left = a.x + 'px';
             line.style.top = a.y + 'px';
             line.style.width = len + 'px';
@@ -2047,11 +2197,11 @@ function connectWebSocket() {
         if (payload.Emulator_Connected === true) {
             led.classList.add('connected');
             led.classList.remove('paused');
-            statusText.innerText = 'Connected';
+            statusText.innerText = 'Connected'; statusText.parentElement.title = 'Tracker: Connected';
         } else {
             led.classList.remove('connected');
             led.classList.add('paused');
-            statusText.innerText = 'Disconnected';
+            statusText.innerText = 'Disconnected'; statusText.parentElement.title = 'Tracker: Disconnected';
         }
 
         applyGameData(payload);
@@ -2060,7 +2210,7 @@ function connectWebSocket() {
     ws.onclose = () => {
         led.classList.remove('connected');
         led.classList.remove('paused');
-        statusText.innerText = 'Disconnected';
+        statusText.innerText = 'Disconnected'; statusText.parentElement.title = 'Tracker: Disconnected';
         scheduleReconnect();
     };
 
