@@ -38,11 +38,12 @@ With **RetroArch**, no Lua is needed: the app asks RetroArch for the game's memo
 Prefer a browser, or a second screen? While the app runs, the dashboard is also at **http://127.0.0.1:8080/**, and
 the [website](https://commodorecanadia64.github.io/PSIV-Auto-tracker/) connects to it too.
 
-**Connected?** A green LED at the top left of the dashboard means the app is reading your game.
+**Connected?** A green light at the top left of the dashboard means the app is reading your game (hover it to see
+Connected or Disconnected).
 
 4. Optional, to roll seeds from the tracker (see [Seeds](#seeds) below): click **🎲 Roll** and pick the
-   randomizer, click **📁 Seed folder** and pick where it saves spoiler logs, and turn on **🎵 MD+** if you play with
-   MD+.
+   randomizer, click **📁 Folder** and pick where it saves spoiler logs, and turn on **🎵 MD+** in **⚙ Settings** if you
+   play with MD+.
 
 ## Updates
 
@@ -71,13 +72,13 @@ The tracker can start the randomizer for you and load each new seed by itself.
   It's remembered from then on (if the file moves, Roll asks again). Roll starts the randomizer from its own
   folder, like double-clicking it, so it finds its files (its database and so on) as usual. The tracker never
   writes into the randomizer's folder.
-- **📁 Seed folder:** pick the folder the randomizer saves its spoiler logs to. Each new spoiler log that appears
-  there loads by itself: seed, flags, objectives and bosses, just like **Seed Select**. Click it again to change it.
-- **🎵 MD+:** click to turn on or off. With it on, each new seed's ROM is also patched for MD+ music, as a separate
+- **📁 Folder:** pick the folder the randomizer saves its spoiler logs to. Each new spoiler log that appears
+  there loads by itself: seed, flags, objectives and bosses, just like **📄 Select**. Click it again to change it.
+- **🎵 MD+** (in **⚙ Settings**): click to turn on or off. With it on, each new seed's ROM is also patched for MD+ music, as a separate
   copy next to it, named `<seed> (MD+).md`: play that one. The randomizer's own ROM isn't changed. The patch comes
   with the tracker. A ROM that already has MD+ is skipped, and one that isn't a Mega Drive ROM is left alone, with a
   note saying why.
-- **Seed Select** still loads a spoiler log by hand.
+- **📄 Select** still loads a spoiler log by hand.
 
 ## How to use it
 
@@ -87,31 +88,37 @@ The tracker can start the randomizer for you and load each new seed by itself.
   - **Right-click** it to mark it done: the box dims and the text is struck through.
 - **Layout:** the maps fill the window and grow with it; Items and Objectives sit in a column on the right. Drag the
   column's left edge to make it wider or narrower (it's remembered).
-- **Maps:** the map buttons cycle through each map at a larger size, or keep them all grouped.
-- **🛰 Auto** (the last map tab, on by default): the map follows the world you're on (Motavia, Dezolis, Rykros or space). Getting
-  an item that opens places (Hydrofoil, Plate Key, Sapphire...) shows all four maps for 30 seconds, counted down on
-  the button. Picking a map by hand turns Auto Maps off; click it to turn it back on.
+- **Maps:** the map buttons show one map at a larger size, or All Planets for all four. Each map has its world's
+  name in its bottom-right corner.
+- **⚙ Settings:** Auto Maps, Labels, Stats, MD+ and Background. Each on/off choice is remembered.
+- **🛰 Auto Maps** (in ⚙ Settings, on by default): the map follows the world you're on (Motavia, Dezolis, Rykros or
+  space). Getting an item that opens places (Hydrofoil, Plate Key, Sapphire...) shows all four maps for 30 seconds,
+  counted down on the button. Picking a map by hand turns Auto Maps off; turn it back on in ⚙ Settings.
 - **Modes:** Ring Hunt, Wonder (objectives hidden until done) and Retrance turn on by themselves for the seed you
   load; the buttons still toggle them.
-- **Pins:** show how many chests each location has. Hover over one for a quick tooltip.
+- **Pins:** show how many chests each location has. **Towns are diamonds, dungeons are circles.** Hover over one
+  for a quick tooltip. Pins sit on the real spots on the map and never move.
+- **🏷 Labels** (in ⚙ Settings, on by default): every pin has its name beside it: the full name on a single planet,
+  a 4-letter code on All Planets (AIED, KADA, PIAT...). Motavia's Zelan pin is the Machine Center (MACH/ZELA).
 - **Party and run stats** (for streams): the top of the right-hand column shows your party from the game (name,
   level, HP and TP bars; greyed when knocked out) and the run's battles, wipes and resets. It appears once a game is
-  running, not when a spoiler log loads. **Off by default** (not allowed in races): turn it on with **📊 Stats**.
+  running, not when a spoiler log loads. **Off by default** (not allowed in races): turn it on with **📊 Stats** in ⚙ Settings.
 - **"You are here":** a pulsing white ring marks the pin you're standing at (on a shuffled seed, the entrance you
   came in through).
 - **Zio's Fort and Nurvus share one pin**, split in two: the left half is Zio's Fort, the right half (`N5`) is Nurvus,
   which you reach from inside Zio's Fort. Each half has its own chest count, its own colour (Nurvus stays red until you
   have the Psycho Wand) and its own click.
-- **Retrance badges:** in Retrance Mode, a badge beside a pin says where that entrance really leads. Badges never
-  cover each other or other pins: in crowded spots they move out, with a short line back to their pin. For a seed
+- **Retrance badges:** in Retrance Mode, once you've been through an entrance its grey label turns into a teal
+  **→ destination** badge saying where it really leads. Until then it keeps its own name and a **?**. Labels and
+  badges never cover each other or other pins: in crowded spots they move out, with a short line back to their pin. For a seed
   without a spoiler log, right-click a pin in Retrance Mode to type where it leads.
 - **Reset:** the RESET button clears all progress, on the dashboard and in the relay. The loaded seed stays, and its
   objectives come back, still tracked.
 - **Rolling seeds:** **🎲 Roll** opens the randomizer. The first time, pick it: the randomizer's `.exe` on Windows; on
   Linux too: if you run it through Steam (Proton) as a non-Steam game, the tracker opens it through Steam; otherwise
-  with Wine. **📁 Seed folder** is the folder it writes spoiler logs to: each new spoiler log loads by itself, just like
-  Seed Select (seed, flags, objectives, bosses).
-- **MD+:** turn on **🎵 MD+** and each new seed's ROM is also patched for MD+ music, as a separate copy named
+  with Wine. **📁 Folder** is the folder it writes spoiler logs to: each new spoiler log loads by itself, just like
+  📄 Select (seed, flags, objectives, bosses).
+- **MD+:** turn on **🎵 MD+** in ⚙ Settings and each new seed's ROM is also patched for MD+ music, as a separate copy named
   `<seed> (MD+).md` next to it (the randomizer's ROM isn't changed). The patch comes with the tracker.
 - **Timer starts and stops itself:** starting a new game resets and starts the timer (loading a save doesn't), and
   it stops the moment the final boss drops to 0 HP, as its death animation starts (the official timing). BizHawk's
