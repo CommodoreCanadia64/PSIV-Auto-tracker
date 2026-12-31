@@ -10,6 +10,7 @@ PSIV Auto-Tracker :: relay, for BizHawk or RetroArch
 """
 
 import argparse
+import html
 import asyncio
 import json
 import os
@@ -80,9 +81,11 @@ last_ending         = None     # was the last reading in the ending? (None: unkn
 final_kills         = None     # tracker.lua's count of final boss deaths (None: not sent)
 # For streams: where you are, the party, and run stats. Sent to the page beside the game's flags, not as flags.
 GAME_MODE_BATTLE    = 0x14     # Game_Mode_Index in a battle (GameMode_Battle)
+GAME_MODE_FIELD     = 0x0C     # ... and walking about (GameMode_Field; 8 is loading a map)
 last_game_mode      = None
 current_place       = ""       # the <Place>_Entered flag of the map you're standing in ("" outside / unknown)
 current_world       = ""       # motavia, dezolis, rykros or space: the world you're on ("" at the title / unknown)
+fight_info          = None     # in a battle: {place, enemy, hp} of the first enemy, for the training alert
 party_info          = []       # [{id, lv, hp, max, down}] from the game's party slots; [] before a game is read
 run_cancels = 0                              # PD3's Canceling casts since the relay started
 last_pd3_cancels = None                      # the game's own count (tracker.lua / the RetroArch reader) at the reading before
@@ -125,7 +128,7 @@ MAP_INDEX_PLACES = {
     "Climate_Entered": [(0xC0, 0xC3)], "WeaponPlant_Entered": [(0xC4, 0xC7)], "Tyler_Entered": [(0x120, 0x125), (0x15F, 0x15F)],
     "Zosa_Entered": [(0x126, 0x12C)], "Meese_Entered": [(0x12D, 0x134)], "Jut_Entered": [(0x136, 0x143)],
     "Ryuon_Entered": [(0x144, 0x14B)], "Raja_Entered": [(0x14C, 0x14C)], "Reshel_Entered": [(0x14D, 0x157)],
-    "Myst_Entered": [(0x158, 0x15E)], "Gumbious_Entered": [(0x160, 0x165)], "Esper_Entered": [(0x166, 0x16F)],
+    "Myst_Entered": [(0x158, 0x15C)], "Gumbious_Entered": [(0x160, 0x165)], "Esper_Entered": [(0x166, 0x16F)],
     "Garuberk_Entered": [(0x199, 0x1A0)],
     # Rykros
     "Silence_Entered": [(0xF1, 0xF1)], "Strength_Entered": [(0xF2, 0xF6)], "Courage_Entered": [(0xF7, 0xFB)],
@@ -134,6 +137,8 @@ MAP_INDEX_PLACES = {
     "AirCastle_Entered": [(0x170, 0x179), (0x17B, 0x184)], "AirCastleBasement_Entered": [(0x17A, 0x17A), (0x185, 0x18B)],
     "Zelan_Entered": [(0x18C, 0x18E)], "Kuran_Entered": [(0x18F, 0x198)],
 }
+# Boss rooms outside those ranges, for the training alert only (standing in one doesn't mark a town visited)
+FIGHT_MAPS = {0xEC: "Monsen_Entered"}    # MonsenCave: the Monsen Fissure
 MAP_INDEX_TO_PLACE = {i: flag for flag, ranges in MAP_INDEX_PLACES.items() for lo, hi in ranges for i in range(lo, hi + 1)}
 
 # Which world a map is on, for the page's map to follow you: the overworlds (MapID_Motavia 0, _Dezolis 1, _Rykros 2),
@@ -249,6 +254,7 @@ def broadcast_state():
         payload["Here"]          = current_place
         payload["World"]         = current_world
         payload["Party"]         = party_info
+        payload["Fight"]         = fight_info
         payload["Run_Counts"]    = [run_battles, run_wipes, run_resets, run_cancels]
         payload["Emulator_Connected"] = emulator_active  # <--- Added status flag
         payload["Game_Read"] = game_read                 # the flags are the game's: the page mirrors them
@@ -273,6 +279,7 @@ async def ws_handler(websocket, *_ignored):
         snapshot["Emulator_Connected"] = emulator_is_active()
         ws_clients.add(websocket)
         await websocket.send(json.dumps(snapshot))
+        await websocket.send(json.dumps({"_pos": position_info}))
         async for message in websocket:
             if isinstance(message, bytes):
                 message = message.decode(errors="replace")
@@ -406,6 +413,8 @@ def watch_battle(parts):
     if fresh and last_flag_bits is not None and not (0 < last_flag_bits <= NEW_GAME_MAX_BITS):
         print("\n[ TIMER ] New game: timer started")
         auto_start_latch = True
+        global run_new_game
+        run_new_game = True
         run_stopped = False
         last_enemy = None
         boss_state.clear()
@@ -483,11 +492,47 @@ def watch_battle(parts):
 
 
 CHAR_NAMES = ["Chaz", "Alys", "Hahn", "Rune", "Gryz", "Rika", "Demi", "Wren", "Raja", "Kyra", "Seth"]
+# The game's item numbers, for the gear a character wears (right hand, left hand, head, body; 0 = nothing)
+GEAR_NAMES = {
+    0x01: "Mage Dagger", 0x02: "Hunting Knife", 0x03: "Thunder Slasher", 0x04: "Carbon Mail", 0x05: "Carbon Armor",
+    0x06: "Rappy Cap", 0x07: "Graphite Circlet", 0x08: "Steel Sword", 0x09: "Slasher", 0x0A: "Leather Shield",
+    0x0B: "Carbon Suit", 0x0C: "Carbon Shield", 0x0D: "Carbon Helm", 0x0E: "Carbon Crown", 0x0F: "Circlet",
+    0x10: "Wood Cane", 0x11: "White Mantle", 0x12: "Titanium Sword", 0x13: "Titanium Dagger", 0x14: "Titanium Slasher",
+    0x15: "Titanium Axe", 0x16: "Broad Axe", 0x17: "Titanium Mail", 0x18: "Titanium Shield", 0x19: "Titanium Helm",
+    0x1A: "Titanium Crown", 0x1B: "Frost Axe", 0x1C: "Graphite Suit", 0x1D: "Graphite Shield", 0x1E: "Ceramic Sword",
+    0x1F: "Graphite Crown", 0x20: "Claw", 0x21: "Ceramic Knife", 0x22: "Ceramic Shield", 0x23: "Laser Slasher",
+    0x24: "Saber Claw", 0x25: "Ceramic Axe", 0x26: "Ceramic Mail", 0x27: "Ceramic Helm", 0x28: "Laser Sword",
+    0x29: "Laser Claw", 0x2A: "Laser Barrier", 0x2B: "Impacter", 0x2C: "Titanium Armor", 0x2D: "Carbon Gear",
+    0x2E: "Stun Shot", 0x2F: "Laser Axe", 0x30: "Laser Knife", 0x31: "Ceramic Armor", 0x32: "Titanium Gear",
+    0x33: "Psychic Mail", 0x34: "Psychic Shield", 0x35: "Psychic Crown", 0x36: "Psychic Circlet", 0x37: "Fire Staff",
+    0x38: "Psychic Robe", 0x39: "Psycho Wand", 0x3A: "Frade Mantle", 0x3B: "Wave Shot", 0x3C: "Psychic Suit",
+    0x3D: "Ceramic Gear", 0x3E: "Plasma Rifle", 0x3F: "Pulse Laser", 0x40: "Plasma Sword", 0x41: "Plasma Claw",
+    0x42: "Plasma Dagger", 0x43: "Plasma Field", 0x44: "Silver Rod", 0x45: "Silver Mantle", 0x46: "Silver Circlet",
+    0x47: "Silver Mail", 0x48: "Silver Shield", 0x49: "Silver Helm", 0x4A: "Silver Crown", 0x4B: "Zircon Gear",
+    0x4C: "Napalm Shot", 0x4D: "Zircon Armor", 0x4E: "Flame Sword", 0x4F: "Thunder Claw", 0x50: "Tornado Dagger",
+    0x51: "Dream Rod", 0x52: "Phantasm Robe", 0x53: "Silver Tusk", 0x54: "Pulse Vulcan", 0x55: "Composite Armor",
+    0x56: "Composite Gear", 0x57: "Reflect Mail", 0x58: "Reflect Shield", 0x59: "Reflect Robe", 0x5A: "Laconia Sword",
+    0x5B: "Laconia Dagger", 0x5C: "Laconia Claw", 0x5D: "Laconia Slasher", 0x5E: "Guard Rod", 0x5F: "Plasma Launcher",
+    0x60: "Elastic Armor", 0x61: "Storm Gear", 0x62: "Laconia Rod", 0x63: "Shadow Claw", 0x64: "Swift Helm",
+    0x65: "Moon Slasher", 0x66: "Power Shield", 0x67: "Laconia Mail", 0x68: "Laconia Helm", 0x69: "Laconia Crown",
+    0x6A: "Laconia Circlet", 0x6B: "Laconia Shield", 0x6C: "Reflect Suit", 0x6D: "Guard Sword", 0x6E: "Photon Eraser",
+    0x6F: "Laconia Armor", 0x70: "Laconia Gear", 0x71: "Mahlay Dagger", 0x72: "Guard Claw", 0x73: "Guard Armor",
+    0x74: "Guard Robe", 0x75: "Guard Mail", 0x76: "Silver Suit", 0x77: "Elsydeon", 0x78: "Laconia Axe",
+    0x79: "Sonic Buster", 0x7A: "Victor Axe", 0x7B: "Spiral Slasher", 0x7C: "Guard Suit", 0x7D: "Monomate",
+    0x7E: "Dimate", 0x7F: "Trimate", 0x80: "Antidote", 0x81: "Cure Paral", 0x82: "Moon Dew",
+    0x83: "Star Dew", 0x84: "Telepipe", 0x85: "Escapipe", 0x86: "Sol Dew", 0x87: "Aegis",
+    0x88: "Snow Crown", 0x89: "Shadowblade", 0x8A: "Amber Eye", 0x8B: "Call Flute", 0x8C: "Map",
+    0x8D: "Alshline", 0x8E: "Eclipse Torch", 0x8F: "Aero Prism", 0x90: "Repair Kit", 0x91: "Sapphire",
+    0x92: "Pengu Feed", 0x93: "Crystal", 0x94: "Machine Key", 0x95: "Wood Carving", 0x96: "Land Rover",
+    0x97: "Ice Digger", 0x98: "Hydrofoil", 0x99: "Vahal Key", 0x9A: "Plate Key", 0x9B: "Palma Ring",
+    0x9C: "Mota Ring", 0x9D: "Dezo Ring", 0x9E: "Rykros Ring", 0x9F: "Algo Ring", 0xA0: "Color Scarf",
+}
+STAT_NAMES = ("str", "mnt", "agi", "dex", "atk", "def", "mdef")
 
 
 def stream_info(parts, game_mode, party):
     """Where you are, the party and run stats; True when the page should hear about a change."""
-    global last_game_mode, current_place, current_world, party_info, run_battles, run_wipes, run_resets, wiped_this_battle
+    global fight_info, last_game_mode, current_place, current_world, party_info, run_battles, run_wipes, run_resets, wiped_this_battle
     in_game = any(parts[1:102])
     place = MAP_INDEX_TO_PLACE.get(last_map_index, "") if in_game else ""
     world = MAP_INDEX_WORLD.get(last_map_index, "") if in_game else ""
@@ -495,17 +540,33 @@ def stream_info(parts, game_mode, party):
     if in_game:
         for m in filter(None, party.split("/")):
             try:
-                cid, lv, hp, mx, status, *tp = (int(x) for x in m.split("."))
+                cid, lv, hp, mx, status, *rest = (int(x) for x in m.split("."))
             except ValueError:
                 continue
-            tp, tpmax = (tp + [0, 0])[:2]               # TP: from tracker.lua / the reader since beta9
+            tp, tpmax = (rest + [0, 0])[:2]             # TP: from tracker.lua / the reader since beta9
+            # then 7 stats with equipment, the same 7 as the current battle has them, and 4 gear numbers
+            stats, gear = None, []
+            if len(rest) >= 20:
+                first = 9 if game_mode == GAME_MODE_BATTLE else 2
+                stats = dict(zip(STAT_NAMES, rest[first:first + 7]))
+                gear = [GEAR_NAMES.get(g, f"item ${g:02X}") if g else "" for g in rest[16:20]]
             if 0 <= cid < len(CHAR_NAMES):
                 # can't fight: turned to stone (bit 6), or dead (bit 2 with no HP). Out of battle the game sets bit 2
                 # on whoever a conveyor belt is carrying, HP untouched, so bit 2 alone doesn't mean dead
                 members.append({"name": CHAR_NAMES[cid], "lv": lv, "hp": hp, "max": mx, "tp": tp, "tpmax": tpmax,
                                 "down": bool(status & 0x40) or (bool(status & 0x04) and hp == 0),
-                                "status": status})      # the raw byte: the page shows poison, paralysis and sleep
+                                "status": status,       # the raw byte: the page shows poison, paralysis and sleep
+                                "stats": stats, "gear": gear})
     changed = place != current_place or world != current_world or (members and members != party_info)
+    fight = None
+    if in_game and game_mode == GAME_MODE_BATTLE and len(parts) >= MIN_TOKENS + 2 and parts[-1] > 0:
+        fight = {"place": place or FIGHT_MAPS.get(last_map_index, ""), "enemy": parts[-3], "hp": parts[-1]}
+        if fight_info:
+            fight = fight_info                  # the fight as it began: the first enemy can fall or change
+        else:
+            print(f"\n[ FIGHT ] enemy {parts[-3]}, {parts[-1]} HP, at {fight['place'] or 'no known place'} (map {last_map_index})")
+    if fight != fight_info:
+        fight_info, changed = fight, True
     current_place = place
     current_world = world
     if members:
@@ -523,6 +584,30 @@ def stream_info(parts, game_mode, party):
 
 
 last_flags_in_game = [False]
+position_info = None            # {"map", "x", "y", "opened"} for the dungeon maps; None on the title screen
+
+
+def track_position(parts, xy, party, game_mode):
+    """Sends the page where you are on the map, apart from the full state: it changes with every step."""
+    global position_info
+    # while a room loads, the map number and the position don't belong together yet (the marker would jump), and in
+    # a battle you aren't anywhere new: keep the last one
+    if game_mode not in (None, GAME_MODE_FIELD) and any(parts[1:102]):
+        return
+    pos = None
+    if any(parts[1:102]) and last_map_index is not None:
+        try:
+            x, y = (int(v) for v in xy.split("."))
+        except ValueError:
+            x = y = None                        # an old tracker.lua: the floor still follows you
+        flags = parts[102:134]                  # the game's chest flags, highest bit first
+        opened = [i * 8 + b for i, byte in enumerate(flags) for b in range(8) if byte & (0x80 >> b)]
+        lead = party.split("/")[0].split(".")[0]     # the party leader's number: whose face marks the spot
+        pos = {"map": last_map_index, "x": x, "y": y, "opened": opened, "lead": int(lead) if lead.isdigit() else 0}
+    if pos != position_info:
+        position_info = pos
+        if ws_loop is not None:
+            asyncio.run_coroutine_threadsafe(_broadcast(json.dumps({"_pos": pos})), ws_loop)
 
 
 def handle_sample(line):
@@ -560,6 +645,8 @@ def handle_sample(line):
     except ValueError:
         return
 
+    track_position(parts, extra[6] if len(extra) > 6 else "", party, game_mode)
+
     last_sample_time = time.time()
     reset_armed = True
 
@@ -567,6 +654,7 @@ def handle_sample(line):
         broadcast_state()
     if stream_info(parts, game_mode, party):
         broadcast_state()
+    run_log_tick(any(parts[1:102]))
 
     # Cold-start / post-reset warmup period
     if time.time() < warmup_until:
@@ -838,6 +926,8 @@ WORLD_INDEX_ADDR  = 0xFFF400
 INVENTORY_START   = 0xFFF410     # 40 bytes
 MAP_POINTER_ADDR  = 0xFFECFA     # u16 big-endian
 MAP_INDEX_ADDR    = 0xFFEC28     # u16 big-endian: Field_Map_Index, the game's map number
+PLAYER_X_ADDR     = 0xFFC030     # u16: the lead character's position on the map, in pixels (dungeon maps)
+PLAYER_Y_ADDR     = 0xFFC034
 EVENT_INDEX_ADDR  = 0xFFECA8     # u16 big-endian: Event_Index ($8021 = the ending)
 GAME_MODE_ADDR    = 0xFFEF00     # u16 big-endian: Game_Mode_Index ($14 = battle)
 PARTY_SLOTS_ADDR  = 0xFFF40A     # 5 character IDs, $FF = empty
@@ -1042,6 +1132,9 @@ def build_sample_line(ra):
     gm = ra.read(GAME_MODE_ADDR, 2)
     game_mode = (gm[0] << 8) | gm[1]
 
+    def u16_at(addr):                   # outside the block u8() covers: its own read
+        return int.from_bytes(bytes(ra.read(addr, 2)), "big")
+
     def u16(addr):
         return (u8(addr) << 8) | u8(addr + 1)
     party = []
@@ -1049,8 +1142,13 @@ def build_sample_line(ra):
         cid = u8(PARTY_SLOTS_ADDR + i)
         if cid < 0x80:
             base = CHAR_STATS_ADDR + cid * 0x80
-            party.append(f"{cid}.{u16(base + 8)}.{u16(base + 0xE)}.{u16(base + 0x10)}.{u8(base + 0x16)}"
-                         f".{u16(base + 0x12)}.{u16(base + 0x14)}")
+            member = [cid, u16(base + 8), u16(base + 0xE), u16(base + 0x10), u8(base + 0x16),
+                      u16(base + 0x12), u16(base + 0x14)]
+            # STR, MNT, AGI, DEX, attack, defence, magic defence: with equipment, then in battle
+            member += [u8(base + o) for o in (0x19, 0x1C, 0x1F, 0x22)] + [u16(base + o) for o in (0x24, 0x28, 0x2C)]
+            member += [u8(base + o) for o in (0x1A, 0x1D, 0x20, 0x23)] + [u16(base + o) for o in (0x26, 0x2A, 0x2E)]
+            member += [u8(base + o) for o in (0x4C, 0x4D, 0x4E, 0x4F)]
+            party.append(".".join(map(str, member)))
 
     enemy = ra.read(ENEMY_ID_ADDR, ENEMY_MAX_ADDR + 2 - ENEMY_ID_ADDR)
     hp_at = ENEMY_HP_ADDR - ENEMY_ID_ADDR
@@ -1068,7 +1166,7 @@ def build_sample_line(ra):
         ra_pd3_last_move = None
 
     fields = [world] + q_flags + c_flags + [res[n] for n in ITEM_ORDER] + [enemy_id, enemy_hp, enemy_max]
-    return ",".join(str(v) for v in fields) + f",{map_pointer:04X}:{map_index:04X}:{event_index:04X}:{ra_final_kills}:{game_mode:02X}:{'/'.join(party)}:{ra_pd3_cancels}"
+    return ",".join(str(v) for v in fields) + f",{map_pointer:04X}:{map_index:04X}:{event_index:04X}:{ra_final_kills}:{game_mode:02X}:{'/'.join(party)}:{ra_pd3_cancels}:{u16_at(PLAYER_X_ADDR)}.{u16_at(PLAYER_Y_ADDR)}"
 
 
 def sample_file_watcher():
@@ -1238,6 +1336,27 @@ def images(filename):
 def maps(filename):
     return send_from_directory(os.path.join(BASE_DIR, "maps"), filename)
 
+# The stream overlay (OBS Browser Source, /overlay): the tracker window posts what it shows, the overlay reads it
+mirror_snapshot = "{}"
+
+
+@app.route("/overlay")
+def overlay_page():
+    return send_from_directory(BASE_DIR, "index.html")
+
+
+@app.route("/mirror", methods=["GET", "POST"])
+def mirror():
+    global mirror_snapshot
+    from flask import request
+    if request.method == "POST":
+        if not request.is_json:                  # keeps other sites' simple form posts out
+            return "", 415
+        mirror_snapshot = request.get_data(as_text=True)
+        return "", 204
+    return app.response_class(mirror_snapshot, mimetype="application/json", headers={"Cache-Control": "no-store"})
+
+
 @app.route("/check")
 def check_page():
     """The RetroArch --check, as a page: http://127.0.0.1:8080/check"""
@@ -1286,6 +1405,7 @@ def get_data():
         payload["Here"]          = current_place
         payload["World"]         = current_world
         payload["Party"]         = party_info
+        payload["Fight"]         = fight_info
         payload["Run_Counts"]    = [run_battles, run_wipes, run_resets, run_cancels]
         remote_toggle_latch = False
         auto_start_latch    = False
@@ -1327,6 +1447,399 @@ def forget_visits():
                 game_data[key] = False
     print("\n[ SEED ] Visited places cleared")
     broadcast_state()
+    return jsonify({"status": "success"}), 200
+
+
+# -------------------------------------------------------------------- training
+# A seed's ROM holds every character's stats at every level (the randomizer changes them), for the Training alert
+LEVEL_PTRS = 0x4074              # 11 x (starting level: word, table: long), in CHAR_NAMES order
+LEVEL_ENTRY = 22                 # exp long, max HP word, max TP word, STR, MNT, AGI, DEX, techs and skill uses
+
+
+def read_enemy_names(rom):
+    """The names by enemy number: text ending in $FF, from HELEX on (A = 1, a = 27, space = 0; "-" reads as "w")."""
+    at, names = rom.find(bytes([8, 5, 12, 5, 24, 255])), []
+    while at >= 0 and len(names) < 153:
+        end = rom.find(255, at)
+        names.append("".join(chr(64 + c) if 1 <= c <= 26 else chr(70 + c) if c <= 52 and c else
+                             str(c - 64) if 64 <= c <= 73 else " " if not c else "w" for c in rom[at:end]))
+        at = end + 1
+    return names
+
+
+ENEMY_DATA, ENEMY_SIZE = 0x2816BC, 48    # one record per enemy number; element values start 12 bytes in
+
+
+def read_enemy_elements(rom):
+    """Per enemy number, how much each element does: 0 none, 1 half, 2 normal, 3 or 4 more. In the game's order:
+    physical, energy, fire, gravity, water, holy, lightning, holyword, brose, biological, psychic, mechanical,
+    efess (light), destroy."""
+    return [list(rom[ENEMY_DATA + ENEMY_SIZE * i + 12:][:14]) for i in range(153)]
+
+
+def read_level_table(rom):
+    table = {}
+    for i, name in enumerate(CHAR_NAMES):
+        at = LEVEL_PTRS + 6 * i
+        start = int.from_bytes(rom[at:at + 2], "big")
+        ptr = int.from_bytes(rom[at + 2:at + 6], "big")
+        if not (0 < start < 99 and ptr + (99 - start) * LEVEL_ENTRY <= len(rom)):
+            return None
+        table[name] = {}
+        for lv in range(start + 1, 100):
+            e = rom[ptr + (lv - start - 1) * LEVEL_ENTRY:][:LEVEL_ENTRY]
+            table[name][lv] = [int.from_bytes(e[4:6], "big"), e[9], e[10]]    # max HP, mental, agility
+    return table
+
+
+# -------------------------------------------------------------------- the seed, from its ROM
+# What the randomizer wrote into the ROM: its title text (seed number), the guild's objective list, where each entrance
+# leads and which boss waits where. Addresses and IDs are from the randomizer (6.x) and its ps4pd.db.
+TITLE_AT, FLAGS_AT, GUILD_AT = 0x2AAC68, 0x071D76, 0x071DBC
+GUILD_LETTERS = {
+    0: ' ', 50: '!', 252: '+', 85: ',', 49: '-', 83: '.', 27: '0', 28: '1',
+    29: '2', 30: '3', 31: '4', 32: '5', 33: '6', 34: '7', 35: '8', 36: '9',
+    52: ':', 51: '?', 1: 'A', 2: 'B', 3: 'C', 4: 'D', 5: 'E', 6: 'F',
+    7: 'G', 8: 'H', 9: 'I', 10: 'J', 11: 'K', 12: 'L', 13: 'M', 14: 'N',
+    15: 'O', 16: 'P', 17: 'Q', 18: 'R', 19: 'S', 20: 'T', 21: 'U', 22: 'V',
+    23: 'W', 24: 'X', 25: 'Y', 26: 'Z', 57: 'a', 58: 'b', 59: 'c', 60: 'd',
+    61: 'e', 62: 'f', 63: 'g', 64: 'h', 65: 'i', 66: 'j', 67: 'k', 68: 'l',
+    69: 'm', 70: 'n', 71: 'o', 72: 'p', 73: 'q', 74: 'r', 75: 's', 76: 't',
+    77: 'u', 78: 'v', 79: 'w', 80: 'x', 81: 'y', 82: 'z', 254: '|', 84: "'",
+}
+TITLE_LETTERS = {
+    0: ' ', 58: '!', 252: '+', 55: ',', 60: '-', 53: '.', 64: '0', 65: '1',
+    66: '2', 67: '3', 68: '4', 69: '5', 70: '6', 71: '7', 72: '8', 73: '9',
+    59: '?', 1: 'A', 2: 'B', 3: 'C', 4: 'D', 5: 'E', 6: 'F', 7: 'G',
+    8: 'H', 9: 'I', 10: 'J', 11: 'K', 12: 'L', 13: 'M', 14: 'N', 15: 'O',
+    16: 'P', 17: 'Q', 18: 'R', 19: 'S', 20: 'T', 21: 'U', 22: 'V', 23: 'W',
+    24: 'X', 25: 'Y', 26: 'Z', 27: 'a', 28: 'b', 29: 'c', 30: 'd', 31: 'e',
+    32: 'f', 33: 'g', 34: 'h', 35: 'i', 36: 'j', 37: 'k', 38: 'l', 39: 'm',
+    40: 'n', 41: 'o', 42: 'p', 43: 'q', 44: 'r', 45: 's', 46: 't', 47: 'u',
+    48: 'v', 49: 'w', 50: 'x', 51: 'y', 52: 'z', 255: '|', 54: "'", 253: '~',
+}
+# objective (quest flag) -> place
+QUEST_FLAGS = {
+    225: 'Anger Tower', 56: 'Bio Plant', 154: 'Castle Guard', 155: 'Castle Ruler',
+    165: 'Climate Boss', 210: 'Courage Tower', 217: 'Esper Mansion', 161: 'Garuberk Tower',
+    130: 'Hanger', 137: 'Kuran', 105: 'Ladea Tower', 28: 'Mile Ranch',
+    17: 'Molcum', 62: 'Monsen Fissure', 145: 'Myst Vale', 104: 'Nurvus',
+    15: 'Piata Basement', 97: 'Plate System', 186: 'Rappy Cave', 198: 'Soldiers Island',
+    212: 'Strength Tower', 187: 'Vahal Fort', 64: 'Wreckage', 112: 'Machine Center',
+    66: 'Zios Fort', 164: 'Weapon Boss', 139: 'Reshel',
+}
+# entrance -> (where its destination's map number is written, its own map number)
+ENTRANCES = {
+    'Aiedo': (1050378, 84), 'Anger Tower': (1152680, 252), 'Climate Center': (1113904, 192),
+    'Courage Tower': (1152670, 247), 'Esper Mansion': (1113924, 358), 'Garuberk Tower': (1113954, 409),
+    'Gumbious': (1113934, 352), 'Jut': (1113874, 310), 'Soldiers Island': (1050478, 146),
+    'Kadary': (1050388, 104), 'Krup': (1050338, 57), 'Ladea Tower': (1050448, 140),
+    'Meese': (1113854, 301), 'Mile': (1050318, 29), 'Molcum': (1050348, 64),
+    'Monsen': (1050398, 115), 'Myst Vale': (1113884, 344), 'Nalya': (1050368, 75),
+    'Piata': (1050308, 16), 'Plate System': (1050538, 186), 'Raja Temple': (1113944, 332),
+    'Rappy Cave': (1050558, 237), 'Reshel': (1113824, 333), 'Ryuon': (1113834, 324),
+    'Strength Tower': (1152660, 242), 'Termi': (1050408, 123), 'Tonoe': (1050358, 65),
+    'Torinco': (1050428, 230), 'Tyler': (1113864, 288), 'Uzo': (1050418, 224),
+    'Vahal Fort': (1050548, 200), 'Weapon Plant': (1113894, 196), 'Wreckage': (1050508, 174),
+    'Zema': (1050328, 36), 'Zio Fort': (1050438, 130), 'Zosa': (1113844, 294),
+}
+# boss place -> where its fight number is written
+BOSS_PLACES = {
+    'Anger Tower': 464230, 'Castle Guard': 461642, 'Castle Ruler': 462402, 'Climate Boss': 461568,
+    'Courage Tower': 463998, 'Garuberk Tower': 461206, 'Kuran': 457490, 'Ladea Tower': 453500,
+    'Mile Ranch': 468586, 'Monsen Fissure': 469828, 'Nurvus': 455670, 'Piata Basement': 467688,
+    'Rappy Cave': 471042, 'Reshel': 461488, 'Soldiers Island': 491328, 'Strength Tower': 463966,
+    'Vahal Fort': 471500, 'Weapon Boss': 461518, 'Zios Fort': 457554,
+}
+# fight number -> the boss, or for the group fights where the group's first enemy is written
+BOSS_FIGHTS = {
+    0: 'Dark Falz', 9: 'Dark Force 1', 17: 'Dark Force 2', 18: 'Dark Force 3',
+    22: 'De-Vars', 16: 'Lashiec', 19: 'King Rappy', 25: 'Re-Faze',
+    23: 'Sa-Lews', 14: 'Xe-A-Thoul', 6: 'Zio',
+}
+BOSS_GROUPS = {
+    2: 2641812, 3: 2641816, 5: 2641822, 7: 2641830,
+    8: 2641833, 12: 2641853, 20: 2641900, 21: 2641910,
+    24: 2641925, 13: 2641861,
+}
+BOSS_BYTES = {
+    126: 'Alys', 72: 'Blood Saber', 66: 'Chaos Bringer', 138: 'Chaos Sorcerer',
+    119: 'Cula-Bellr', 122: 'D-Elm-Lars', 151: 'Dark Falz', 130: 'Dark Force 1',
+    131: 'Dark Force 2', 132: 'Dark Force 3', 64: 'Dark Marauder', 98: 'Dark Rider',
+    120: 'De-Vars', 81: 'Desert Leach', 53: 'Dominator', 15: 'Fanbite',
+    137: 'Fract Ooze', 71: 'Frost Saber', 125: 'Gi-Le-Farg', 16: 'Grass Hound',
+    115: 'Greneris', 117: 'Gy-Laguiah', 112: 'Illusionist', 113: 'Imagio Mage',
+    114: 'Juza', 128: 'Lashiec', 124: 'Le-Faw-Gan', 82: 'Leviathan',
+    26: 'LifeDeletr', 149: 'King Rappy', 108: 'Phantom', 127: 'Re-Faze',
+    121: 'Sa-Lews', 80: 'Sandworm', 18: 'Servant', 105: 'Shadow Mirage',
+    142: 'Sky Tiara', 37: 'Snow Slug', 107: 'Spector', 43: 'Star Drone',
+    77: 'Tech Plant', 87: 'Twin Arms', 123: 'Xe-A-Thoul', 139: 'Zio',
+}
+
+
+def rom_text(rom, at, letters, end, limit=64):
+    out = []
+    for b in rom[at:at + limit]:
+        if b == end:
+            break
+        out.append(letters.get(b, "?"))
+    return "".join(out)
+
+
+def read_seed_rom(path):
+    """The seed in a Profound Distortion ROM, or None for any other file."""
+    with open(path, "rb") as f:
+        rom = f.read(MAX_ROM + 1)
+    if len(rom) > MAX_ROM or len(rom) <= TITLE_AT:
+        return None
+    title = rom_text(rom, TITLE_AT, TITLE_LETTERS, None, 1200).split("|")
+    number = next((t[7:] for t in title if t.startswith("Seed - ")), "")
+    if title[:2] != ["Phantasy Star IV", "Profound Distortion"] or not number.isdigit():
+        return None
+    u16 = lambda at: int.from_bytes(rom[at:at + 2], "big")
+
+    ring = any(t in ("Algo Ring", "Omni Ring") for t in title)
+    wonder = "????????" in title
+    objectives = []
+    if "-Objectives-" in title and not ring and "Survive the" not in title:
+        for i in range(8):
+            place = QUEST_FLAGS.get(rom[FLAGS_AT + 8 * i])
+            if not place:
+                continue
+            # the words the guild shows (Hunter's Mark names the boss there), unless the seed hides them
+            start = GUILD_AT + u16(GUILD_AT + 2 * i)
+            text = rom_text(rom, start, GUILD_LETTERS, 0xFE).strip()
+            objectives.append(place if wonder or not text or "?" in text else text)
+
+    by_map = {own: name for name, (_, own) in ENTRANCES.items()}
+    entrances = {name.lower(): by_map.get(u16(at), name).lower() for name, (at, _) in ENTRANCES.items()}
+    if all(k == v for k, v in entrances.items()):
+        entrances = {}
+
+    bosses = {}
+    for place, at in BOSS_PLACES.items():
+        fight = u16(at)
+        group = BOSS_GROUPS.get(fight)
+        name = BOSS_BYTES.get(rom[group]) if group else BOSS_FIGHTS.get(fight)
+        if name:
+            bosses[place.lower()] = name
+
+    named = re.search(r"Seed-\d+-(.+?)(?: \(MD\+\))?\.\w+$", os.path.basename(path))
+    return {"seed": number, "flagString": named.group(1) if named else "",
+            "objectives": [{"text": t, "locId": None, "clearedKey": None} for t in objectives],
+            "bosses": bosses, "entrances": entrances, "ringHunt": ring, "wonder": wonder}
+
+
+@app.route("/level-table")
+def level_table():
+    from flask import request
+    seed, folder = request.args.get("seed", ""), load_settings().get("seed_folder") or ""
+    if seed.isdigit() and os.path.isdir(folder):
+        for name in sorted(os.listdir(folder), key=len):        # the plain ROM before its "(MD+)" copy
+            if f"Seed-{seed}-" in name and name.lower().endswith((".bin", ".md", ".gen")):
+                with open(os.path.join(folder, name), "rb") as f:
+                    rom = f.read()
+                return jsonify({"table": read_level_table(rom), "enemies": read_enemy_names(rom),
+                                "elements": read_enemy_elements(rom)})
+    return jsonify({"table": None})
+
+
+# -------------------------------------------------------------------- run log
+# One file per run in Documents/PSIV Run Logs (data/*.json), and Runs.html there to read them all: when each key item
+# and place came, every boss fight, and time spent in battle
+def documents_dir():
+    if os.name == "nt":                          # asks Windows: Documents may be moved, e.g. into OneDrive
+        import ctypes
+        buf = ctypes.create_unicode_buffer(260)
+        if ctypes.windll.shell32.SHGetFolderPathW(None, 5, None, 0, buf) == 0 and buf.value:
+            return buf.value
+    home = os.path.expanduser("~")
+    try:
+        with open(os.path.join(home, ".config", "user-dirs.dirs"), encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("XDG_DOCUMENTS_DIR="):
+                    return line.split("=", 1)[1].strip().strip('"').replace("$HOME", home)
+    except OSError:
+        pass
+    return os.path.join(home, "Documents")
+
+
+RUN_DIR = os.path.join(documents_dir(), "PSIV Run Logs")
+RUN_ITEMS = ["AeroPrism", "Alshline", "EclipseTorch", "Elsydeon", "Hydrofoil", "Icedigger", "Sapphire", "Frademantl",
+             "Psychowand", "machinekey", "platekey", "vahalkey", "Algo Ring", "Mota Ring", "Dezo Ring", "Palm Ring",
+             "Rykr Ring"]
+RUN_SETTLE = 5.0             # what you already hold in a run's first seconds isn't something you "got"
+run_info = {"seed": "", "flags": ""}    # from the seed loaded in the page
+run = None                   # the run being logged
+run_fight = None             # the battle in progress
+run_new_game = False         # watch_battle saw a new game begin
+run_last = {}                # the relay's counters and the clock at the last tick
+run_saved = 0.0
+run_waiting = None           # when a game in progress was first seen, while waiting for the page's seed
+
+
+def run_start(now, late):
+    """A new run; or, when the tracker joins one in progress, the same seed's unfinished log from today."""
+    data = os.path.join(RUN_DIR, "data")
+    if late and run_info["seed"] and os.path.isdir(data):
+        for name in sorted(os.listdir(data), reverse=True):
+            try:
+                with open(os.path.join(data, name), encoding="utf-8") as f:
+                    old = json.load(f)
+            except (OSError, ValueError):
+                continue
+            if old.get("seed") == run_info["seed"] and not old.get("finished") and now - old["last"] < 12 * 3600:
+                return old
+    return {"file": time.strftime("%Y-%m-%d %H%M%S", time.localtime(now)) + ".json", "start": now, "last": now,
+            "late": late, "seed": "", "flags": "", "finished": None, "battles": 0, "wipes": 0, "resets": 0,
+            "cancels": 0, "battle_seconds": 0.0, "party": {}, "known": [], "timeline": [], "fights": []}
+
+
+def run_log_tick(in_game):
+    global run, run_fight, run_new_game, run_saved, run_waiting
+    now = time.time()
+    if run is None and in_game and not run_new_game and not run_info["seed"]:
+        run_waiting = run_waiting or now                 # the page says which seed within a few seconds of starting
+        if now - run_waiting < 15:
+            return
+    counts = {"battles": run_battles, "wipes": run_wipes, "resets": run_resets, "cancels": run_cancels}
+    if run_new_game or (run is None and in_game):
+        if run is not None:
+            run_save()
+        run, run_fight = run_start(now, late=not run_new_game), None
+        run_new_game = False
+        run_last.clear()
+        run_last.update(counts, at=now, joined=now)
+    if run is None or run["finished"] is not None:
+        return
+    changed = False
+    for k, v in counts.items():
+        if v > run_last[k]:
+            run[k] += v - run_last[k]
+            changed = True
+        run_last[k] = v
+    gap, run_last["at"] = now - run_last["at"], now
+    wiped = bool(party_info) and all(m["down"] for m in party_info)
+    if fight_info and not run_fight:
+        run_fight = {"at": now - run["start"], "place": fight_info["place"], "boss": "", "seconds": 0, "wiped": False,
+                     "levels": {m["name"]: m["lv"] for m in party_info}, "low": []}
+    if run_fight:
+        run_fight["seconds"] = round(now - run["start"] - run_fight["at"], 1)
+        run_fight["wiped"] = run_fight["wiped"] or wiped
+        if fight_info:
+            run["battle_seconds"] += min(gap, 5.0)
+        else:                                                    # over
+            if run_fight["boss"]:
+                run_fight["result"] = "reset" if not in_game else "wiped" if run_fight["wiped"] else "won"
+                run["fights"].append(run_fight)
+                changed = True
+            run_fight = None
+    if not in_game:
+        if changed:
+            run_save()
+        return
+    run["last"] = now
+    run["seed"], run["flags"] = run["seed"] or run_info["seed"], run["flags"] or run_info["flags"]
+    if party_info:
+        run["party"] = {m["name"]: m["lv"] for m in party_info}
+    have = [k for k in RUN_ITEMS if game_data.get(k)]
+    if current_place:
+        have.append(current_place)
+    for key in have:
+        if key not in run["known"]:
+            run["known"].append(key)
+            if now - run_last["joined"] >= RUN_SETTLE:
+                kind = "place" if key.endswith("_Entered") else "item"
+                run["timeline"].append({"at": now - run["start"], "kind": kind,
+                                        "name": key[:-8] if kind == "place" else key})
+                changed = True
+    if run_stopped:
+        run["finished"] = max(0.0, now - run["start"] - auto_stop_ago)
+        changed = True
+    if changed or now - run_saved > 30:
+        run_save()
+
+
+def run_save():
+    global run_saved
+    run_saved = time.time()
+    if run is None or run["last"] - run["start"] < 60 and not run["fights"]:
+        return                                       # nothing worth keeping yet
+    try:
+        data = os.path.join(RUN_DIR, "data")
+        os.makedirs(data, exist_ok=True)
+        with open(os.path.join(data, run["file"]), "w", encoding="utf-8") as f:
+            json.dump(run, f, indent=1)
+        runs = []
+        for name in sorted(os.listdir(data), reverse=True):
+            try:
+                with open(os.path.join(data, name), encoding="utf-8") as f:
+                    runs.append(json.load(f))
+            except (OSError, ValueError):
+                pass
+        with open(os.path.join(RUN_DIR, "Runs.html"), "w", encoding="utf-8") as f:
+            f.write(run_page(runs))
+    except OSError as exc:
+        print(f"\n[ RUN LOG ] Could not write: {exc}")
+
+
+def run_page(runs):
+    def clock(s):
+        return f"{int(s) // 3600}:{int(s) // 60 % 60:02d}:{int(s) % 60:02d}"
+
+    def table(head, rows):
+        cells = lambda tag, row: "<tr>" + "".join(f"<{tag}>{html.escape(str(c))}</{tag}>" for c in row) + "</tr>"
+        return "<table>" + cells("th", head) + "".join(cells("td", r) for r in rows) + "</table>"
+
+    def levels(party):
+        return ", ".join(f"{n} {lv}" for n, lv in party.items())
+
+    total = lambda r: r["finished"] if r["finished"] is not None else r["last"] - r["start"]
+    summary, details = [], []
+    for r in runs:
+        when = time.strftime("%Y-%m-%d %H:%M", time.localtime(r["start"]))
+        result = "finished" if r["finished"] is not None else "not finished"
+        if r["late"]:
+            result += " (joined late: times count from then)"
+        summary.append([when, r["seed"] or "?", clock(total(r)), result, clock(r["battle_seconds"]), r["battles"],
+                        r["wipes"], r["resets"], levels(r["party"])])
+        got = [0.0] + [e["at"] for e in r["timeline"] if e["kind"] == "item"] + [total(r)]
+        gap, frm = max((b - a, a) for a, b in zip(got, got[1:]))
+        notes = [f"Longest stretch with no new key item: {clock(gap)}, from {clock(frm)}",
+                 f"In battle: {clock(r['battle_seconds'])} of {clock(total(r))}"]
+        cost = {}
+        for x in r["fights"]:
+            cost[x["boss"]] = cost.get(x["boss"], 0) + x["seconds"]
+        if cost:
+            worst = max(cost, key=cost.get)
+            notes.append(f"Costliest boss, retries included: {worst}, {clock(cost[worst])}")
+        details.append(
+            f"<details><summary>{html.escape(when)} · seed {html.escape(r['seed'] or '?')} · {clock(total(r))}</summary>"
+            f"<p>{html.escape(r['flags'])}</p>" + "".join(f"<p>{html.escape(n)}</p>" for n in notes)
+            + "<h3>Boss fights</h3>" + table(["Time", "Boss", "Where", "Took", "Result", "Levels", "Too low"], [
+                [clock(x["at"]), x["boss"], x["place"].replace("_Entered", ""), clock(x["seconds"]), x["result"],
+                 levels(x["levels"]), ", ".join(x["low"])] for x in r["fights"]])
+            + "<h3>Items and places</h3>" + table(["Time", "What", "Name"], [
+                [clock(e["at"]), e["kind"], e["name"]] for e in r["timeline"]]) + "</details>")
+    return ("<!DOCTYPE html><meta charset='utf-8'><title>PSIV runs</title><style>body{background:#0b0f14;color:#dde;"
+            "font:14px sans-serif;margin:24px}table{border-collapse:collapse;margin:8px 0}td,th{border:1px solid #345;"
+            "padding:3px 9px;text-align:left}summary{cursor:pointer;margin:10px 0;font-size:16px}</style><h1>Runs</h1>"
+            + table(["Started", "Seed", "Time", "Result", "In battle", "Battles", "Wipes", "Resets", "Levels"], summary)
+            + "".join(details))
+
+
+@app.route("/run-info", methods=["POST"])
+def set_run_info():
+    """From the page: the loaded seed, or which boss the fight in progress is and who is too low for it."""
+    from flask import request
+    body = request.get_json(silent=True) or {}
+    if "boss" in body:
+        if run_fight:
+            run_fight["boss"] = str(body["boss"])[:60]
+            run_fight["low"] = [str(n)[:20] for n in body.get("low") or []][:5]
+    else:
+        for k in run_info:
+            run_info[k] = str(body.get(k) or "")[:200]
     return jsonify({"status": "success"}), 200
 
 
@@ -1496,7 +2009,7 @@ def update_apply():
 
 # -------------------------------------------------------------------- seeds
 # "Roll" opens the randomizer (an .exe, or on Linux a Steam desktop shortcut, Proton and all). The tracker watches the
-# chosen seed folder and hands each new spoiler log to the dashboard, which loads it like Seed Select does.
+# chosen seed folder and hands each new seed ROM to the dashboard, which loads it like Seed Select does.
 import shlex
 
 SETTINGS_FILE = os.path.join(DATA_DIR, "settings.json")
@@ -1629,24 +2142,14 @@ def roll_seed():
     except Exception as exc:
         return {"ok": False, "error": f"Couldn't open the randomizer: {exc}"}
     if not s.get("seed_folder"):
-        return {"ok": True, "note": "Tip: set the seed folder so the tracker loads each new spoiler log by itself."}
+        return {"ok": True, "note": "Tip: set the seed folder so the tracker loads each new seed by itself."}
     return {"ok": True}
-
-
-def looks_like_spoiler(path):
-    try:
-        with open(path, encoding="utf-8", errors="replace") as f:
-            return "Seed #:" in f.read(4096)
-    except OSError:
-        return False
 
 
 def broadcast_raw(obj):
     if ws_loop is not None:
         asyncio.run_coroutine_threadsafe(_broadcast(json.dumps(obj)), ws_loop)
 
-
-latest_spoiler = {"name": None, "text": None, "mtime": 0.0}
 
 # ---- MD+: patch each new seed's ROM with the MD+ IPS that ships with the tracker (mdplus/psiv-mdplus.ips)
 MDPLUS_IPS = os.path.join(BASE_DIR, "mdplus", "psiv-mdplus.ips")
@@ -1701,38 +2204,8 @@ def apply_ips(rom, ips):
     return bytes(out)
 
 
-def find_seed_rom(folder, spoiler_path):
-    """The ROM the randomizer wrote with this spoiler log: same name start if possible, else the newest ROM written
-    within two minutes of it."""
-    stem = os.path.splitext(os.path.basename(spoiler_path))[0].lower()
-    spoiler_time = os.path.getmtime(spoiler_path)
-    best, best_score = None, None
-    for entry in os.scandir(folder):
-        name = entry.name.lower()
-        if not entry.is_file() or not name.endswith(ROM_EXTS) or "(md+)" in name:
-            continue
-        age = abs(entry.stat().st_mtime - spoiler_time)
-        if age > 120:
-            continue
-        rom_stem = os.path.splitext(name)[0]
-        shared = len(os.path.commonprefix([rom_stem, stem]))
-        score = (shared, -age)
-        if best_score is None or score > best_score:
-            best, best_score = entry.path, score
-    return best
-
-
-def patch_seed_for_mdplus(spoiler_path):
+def patch_seed_for_mdplus(rom_path):
     """Returns a message for the dashboard."""
-    folder = os.path.dirname(spoiler_path)
-    rom_path = None
-    for _ in range(10):                                     # the ROM may land a moment after the log
-        rom_path = find_seed_rom(folder, spoiler_path)
-        if rom_path:
-            break
-        time.sleep(1)
-    if not rom_path:
-        return "MD+: no ROM found next to the spoiler log, so nothing was patched."
     with open(rom_path, "rb") as f:
         rom = f.read()
     name = os.path.basename(rom_path)
@@ -1760,31 +2233,70 @@ def patch_seed_for_mdplus(spoiler_path):
     return f"MD+: patched, play {os.path.basename(out_path)}"
 
 
+# ---- Save level fix: Save and Continue show the party leader's level, not Chaz's (mdplus/psiv-save-level.ips)
+LEVEL_IPS = os.path.join(BASE_DIR, "mdplus", "psiv-save-level.ips")
+# what the patch replaces: the game's own reads, the same at all nine places, and empty space for its code
+LEVEL_SITES = {bytes.fromhex("090C08110B4C0671"), bytes.fromhex("090C081113FC000000A130F1")}
+
+
+def patch_seed_for_level(rom_path):
+    """Patches the seed ROM itself (it's a fix, not an option to play without). Returns a message for the dashboard."""
+    with open(rom_path, "rb") as f:
+        rom = f.read()
+    with open(LEVEL_IPS, "rb") as f:
+        records = ips_records(f.read())
+    if all(rom[o:o + len(b)] == b for o, b in records):
+        return None
+    for o, b in records:
+        old = rom[o:o + len(b)]
+        space = old == b"\xff" * len(b)
+        if not space and not any(old == site[:len(b)] for site in LEVEL_SITES):
+            return "Level fix: this ROM isn't what the fix was made for, so it was left alone."
+    patched = bytearray(rom)
+    for o, b in records:
+        patched[o:o + len(b)] = b
+    words = sum(int.from_bytes(patched[i:i + 2], "big") for i in range(0x200, len(patched) - 1, 2))
+    patched[0x18E:0x190] = (words & 0xFFFF).to_bytes(2, "big")
+    with open(rom_path + ".part", "wb") as f:
+        f.write(patched)
+    os.replace(rom_path + ".part", rom_path)
+    print(f"[ LEVEL ] Patched {os.path.basename(rom_path)}")
+    return None
+
+
 def seed_folder_watcher():
-    """Load each new spoiler log that appears in the seed folder (only ones written after the tracker started)."""
+    """Load each new seed ROM that appears in the seed folder (only ones written after the tracker started)."""
     seen = {}
-    started = time.time()
+    started = newest = time.time()
     while True:
         folder = load_settings().get("seed_folder")
         if folder and os.path.isdir(folder):
             try:
                 for entry in os.scandir(folder):
-                    if not entry.is_file() or not entry.name.lower().endswith(".txt"):
+                    name = entry.name.lower()
+                    if not entry.is_file() or not name.endswith(ROM_EXTS) or "(md+)" in name:
                         continue
                     mtime = entry.stat().st_mtime
-                    if seen.get(entry.path) == mtime:
+                    # the randomizer rewrites the ROM in many small steps: wait until it has been left alone
+                    if seen.get(entry.path) == mtime or time.time() - mtime < 3.0:
                         continue
                     seen[entry.path] = mtime
-                    if mtime < started or mtime <= latest_spoiler["mtime"]:
+                    if mtime < started or mtime <= newest:
                         continue
-                    time.sleep(0.5)                       # let the randomizer finish writing it
-                    if not looks_like_spoiler(entry.path):
+                    seed = read_seed_rom(entry.path)
+                    if not seed:
                         continue
-                    with open(entry.path, encoding="utf-8", errors="replace") as f:
-                        text = f.read()
-                    latest_spoiler.update(name=entry.name, text=text, mtime=mtime)
-                    print(f"[ SEEDS ] New spoiler log: {entry.name}")
-                    broadcast_raw({"_spoiler": {"name": entry.name, "text": text}})
+                    newest = mtime
+                    print(f"[ SEEDS ] New seed ROM: {entry.name}")
+                    broadcast_raw({"_seed": {"name": entry.name, "data": seed}})
+                    if load_settings().get("level_fix", True) and os.path.exists(LEVEL_IPS):
+                        try:                                  # before MD+, so its copy has the fix too
+                            note = patch_seed_for_level(entry.path)
+                            seen[entry.path] = os.stat(entry.path).st_mtime     # our own write isn't a new seed
+                        except Exception as exc:
+                            note = f"Level fix: patching failed ({exc})"
+                        if note:
+                            broadcast_raw({"_note": note})
                     if load_settings().get("mdplus") and os.path.exists(MDPLUS_IPS):
                         try:
                             note = patch_seed_for_mdplus(entry.path)
@@ -1800,13 +2312,20 @@ def seed_folder_watcher():
 def seeds_info():
     s = load_settings()
     return jsonify({"randomizer": s.get("randomizer"), "seed_folder": s.get("seed_folder"),
-                    "mdplus": bool(s.get("mdplus")), "can_pick": app_window is not None})
+                    "mdplus": bool(s.get("mdplus")), "level_fix": bool(s.get("level_fix", True)),
+                    "can_pick": app_window is not None})
 
 
 @app.route("/seeds/mdplus", methods=["POST"])
 def seeds_mdplus():
     s = save_settings(mdplus=not load_settings().get("mdplus"))
     return jsonify({"mdplus": s["mdplus"]})
+
+
+@app.route("/seeds/level-fix", methods=["POST"])
+def seeds_level_fix():
+    s = save_settings(level_fix=not load_settings().get("level_fix", True))
+    return jsonify({"level_fix": s["level_fix"]})
 
 
 @app.route("/seeds/roll", methods=["POST"])
@@ -1822,22 +2341,45 @@ def seeds_pick_randomizer():
     return jsonify({"randomizer": load_settings().get("randomizer")})
 
 
-@app.route("/seeds/pick-spoiler", methods=["POST"])
-def seeds_pick_spoiler():
+NOT_A_SEED = "That isn't a Profound Distortion seed ROM."
+
+
+@app.route("/seeds/pick-rom", methods=["POST"])
+def seeds_pick_rom():
     """Seed Select in the app window: its own file dialog, opening in the seed folder."""
     if app_window is None:
         return jsonify({"can_pick": False})
     folder = load_settings().get("seed_folder") or ""
-    path = pick("file", folder if os.path.isdir(folder) else "", ("Spoiler logs (*.txt)", "All files (*.*)"))
+    path = pick("file", folder if os.path.isdir(folder) else "", ("Seed ROMs (*.bin;*.md;*.gen)", "All files (*.*)"))
     if not path:
         return jsonify({"can_pick": True, "picked": False})
     try:
-        with open(path, encoding="utf-8", errors="replace") as f:
-            text = f.read()
+        seed = read_seed_rom(path)
     except OSError as exc:
         return jsonify({"can_pick": True, "picked": False, "error": str(exc)})
+    if not seed:
+        return jsonify({"can_pick": True, "picked": False, "error": NOT_A_SEED})
     print(f"[ SEEDS ] Seed Select: {os.path.basename(path)}")
-    return jsonify({"can_pick": True, "picked": True, "name": os.path.basename(path), "text": text})
+    return jsonify({"can_pick": True, "picked": True, "name": os.path.basename(path), "data": seed})
+
+
+@app.route("/seeds/rom", methods=["POST"])
+def seeds_read_rom():
+    """Seed Select in a browser: the page sends the ROM it was given."""
+    from flask import request
+    if request.content_type != "application/octet-stream" or (request.content_length or 0) > MAX_ROM:
+        return jsonify({"error": NOT_A_SEED}), 400
+    name = os.path.basename(request.args.get("name", "seed.bin"))
+    with tempfile.TemporaryDirectory() as folder:
+        path = os.path.join(folder, "upload.bin")
+        with open(path, "wb") as f:
+            f.write(request.get_data())
+        seed = read_seed_rom(path)
+    if not seed:
+        return jsonify({"error": NOT_A_SEED}), 400
+    named = re.search(r"Seed-\d+-(.+?)(?: \(MD\+\))?\.\w+$", name)
+    seed["flagString"] = named.group(1) if named else ""
+    return jsonify({"data": seed})
 
 
 @app.route("/seeds/pick-folder", methods=["POST"])

@@ -338,6 +338,11 @@ body {
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
 }
 .settings-menu.open { display: flex; }
+#training-alert { display: none; position: fixed; top: 130px; left: 50%; transform: translateX(-50%); z-index: 1000;
+    background: #2a0808; color: #fff; border: 2px solid #f44; border-radius: 10px; padding: 14px 22px; cursor: pointer;
+    font-size: 18px; line-height: 1.6; text-align: center; box-shadow: 0 0 30px #f446; }
+#training-alert.all-good { background: #08200f; border-color: #1a9e3f; box-shadow: 0 0 30px #1a9e3f66; }
+#training-alert svg { width: 1.1em; height: 1.1em; vertical-align: -0.18em; }
 .settings-menu .tab-btn { width: 100%; text-align: left; }
 /* The game's name, centred (by placeTitle) in the free space both rows leave between their left and right groups: gold logo colours from PSIV's title-screen palette */
 .psiv-title {
@@ -480,6 +485,10 @@ body.labels-off .pin-label, body.labels-off .pin-leader.plain { display: none !i
 #party-list { display: flex; flex-direction: column; gap: 3px; }
 .party-row { display: grid; grid-template-columns: 62px 38px 1fr 62px; align-items: center; column-gap: 6px;
     font: bold 12px/1.2 'Segoe UI', sans-serif; color: #ddd; }
+.party-row .detail { grid-column: 1 / -1; margin-bottom: 4px; font: 10px/1.35 'Segoe UI', sans-serif; color: #999; }
+.party-row .detail .stats { display: flex; gap: 8px; }
+.party-row .detail b { color: #ddd; }
+.party-row .detail .gear { color: #8fb8c0; }
 .party-row .bars { display: flex; flex-direction: column; gap: 2px; }
 .party-row .nums { display: flex; flex-direction: column; text-align: right; font: 10px/1.15 'Segoe UI', sans-serif; color: #aaa; }
 .party-row .tpbar { height: 4px; background: #222; border-radius: 2px; overflow: hidden; }
@@ -848,10 +857,10 @@ h3 { margin-top: 0; border-bottom: 1px solid var(--border); padding-bottom: 5px;
     <div class="bar-row">
         <div class="bar-group">
             <span class="group-label">Seed</span>
-            <input type="file" id="seed-upload" accept=".txt" style="display:none" onchange="loadSpoilerFile(this)">
-            <button class="tab-btn seed-btn" id="seed-select-btn" onclick="selectSeed()" title="Load a spoiler log">📄 Select</button>
+            <input type="file" id="seed-upload" accept=".bin,.md,.gen" style="display:none" onchange="loadRomFile(this)">
+            <button class="tab-btn seed-btn" id="seed-select-btn" onclick="selectSeed()" title="Load a seed ROM">📄 Select</button>
             <button class="tab-btn seed-btn" id="seed-roll-btn" onclick="rollSeed()" title="Open the randomizer to roll a new seed">🎲 Roll</button>
-            <button class="tab-btn seed-btn" id="seed-folder-btn" onclick="pickSeedFolder()" title="The folder the randomizer writes spoiler logs to: each new one loads by itself">📁 Folder</button>
+            <button class="tab-btn seed-btn" id="seed-folder-btn" onclick="pickSeedFolder()" title="The folder the randomizer writes seed ROMs to: each new one loads by itself">📁 Folder</button>
             <div id="seed-info-bar">
                 SEED <span class="seed-num" id="seed-num-display">—</span>
                 &nbsp;|&nbsp;
@@ -862,10 +871,12 @@ h3 { margin-top: 0; border-bottom: 1px solid var(--border); padding-bottom: 5px;
             <div class="settings-wrap">
                 <button class="tab-btn" id="settings-btn" onclick="toggleSettings(event)" title="Settings">⚙ Settings</button>
                 <div class="settings-menu" id="settings-menu" onclick="event.stopPropagation()">
-                    <button class="tab-btn toggle-btn" id="auto-map-btn" onclick="toggleAutoMaps()" title="Auto: the map follows the world you're on. A new item that opens places shows all four maps for 30 seconds. Picking a map by hand turns this off.">🛰 Auto Maps: on</button>
+                    <button class="tab-btn toggle-btn" id="auto-map-btn" onclick="toggleAutoMaps()" title="Auto: the map follows you: your planet, and inside places their map and chests, with your leader's face where you are. Keep it off in races. A new item that opens places shows all four maps for 30 seconds. Picking a map by hand turns this off.">🛰 Auto Maps: on</button>
                     <button class="tab-btn toggle-btn" id="labels-btn" onclick="toggleLabels()" title="Place names beside the pins (short codes on All Planets)">🏷 Labels: on</button>
                     <button class="tab-btn toggle-btn" id="stats-btn" onclick="toggleStats()" title="The Party panel: HP/TP, ailments and run stats. Keep it off in races.">📊 Stats: off</button>
                     <button class="tab-btn toggle-btn" id="mdplus-btn" onclick="toggleMdplus()" title="Patch each new seed's ROM for MD+ (writes a separate '(MD+)' copy)">🎵 MD+: off</button>
+                    <button class="tab-btn toggle-btn" id="level-fix-btn" onclick="toggleLevelFix()" title="Patch each new seed's ROM so Save and Continue show the party leader's level">💾 Level fix: on</button>
+                    <button class="tab-btn toggle-btn" id="training-toggle-btn" onclick="toggleTraining()" title="Warns you as a boss fight starts if anyone is too low a level for it. Keep it off in races.">🎓 Training: off</button>
                     <input type="file" id="bg-upload" accept="image/*" style="display:none" onchange="applyCustomBg(this)">
                     <button class="tab-btn" onclick="document.getElementById('bg-upload').click()" title="Pick a background image">🖼 Background</button>
                 </div>
@@ -873,6 +884,7 @@ h3 { margin-top: 0; border-bottom: 1px solid var(--border); padding-bottom: 5px;
             <button class="tab-btn reset-btn" onclick="resetTracker()">RESET TRACKER</button>
         </div>
     </div>
+        <div id="training-alert" onclick="this.style.display='none'"></div>
         <div class="psiv-title" id="psiv-title" aria-label="Phantasy Star IV: Profound Distortion">
             <div class="psiv-title-inner">
                 <img class="psiv-logo" src="images/ps4logo.png" alt="">
@@ -887,6 +899,8 @@ h3 { margin-top: 0; border-bottom: 1px solid var(--border); padding-bottom: 5px;
     <div class="main-row">
         <div id="map-resizer-wrap">
         <div id="maps-container"></div>
+        <div id="dungeon-view"><div id="dungeon-name"></div><div id="dungeon-stage"><div id="dungeon-floor">
+            <img id="dungeon-img" alt=""><div id="dungeon-marks"></div></div></div></div>
     </div>
 
         <div class="bottom-panels" id="side-panels">
@@ -928,6 +942,157 @@ function toggleStats() {
     statsShown = !statsShown;
     localStorage.setItem('psiv_stats_shown', statsShown ? '1' : '0');
     showStats();
+}
+
+// Training help is off unless turned on, like the party stats
+let trainingOn = localStorage.getItem('psiv_training') === '1';
+function showTraining() {
+    const btn = document.getElementById('training-toggle-btn');
+    btn.textContent = trainingOn ? '🎓 Training: on' : '🎓 Training: off';
+    if (!trainingOn) document.getElementById('training-alert').style.display = 'none';
+    btn.classList.toggle('active-mode', trainingOn);
+}
+function toggleTraining() {
+    trainingOn = !trainingOn;
+    localStorage.setItem('psiv_training', trainingOn ? '1' : '0');
+    showTraining();
+}
+// ---- Training: entering a boss fight under the level needed to survive its hardest hit raises an alert.
+// Boss data from the randomizer handbook; which boss is where from the spoiler log, only once you're fighting it;
+// level tables from the loaded seed's own ROM.
+const TRAIN = {"locs":{"Ladea Tower":{"str":100,"mnt":26,"atk":150,"hp":2580},"Monsen Fissure":{"str":65,"mnt":1,"atk":169,"hp":1800},"Nurvus":{"str":35,"mnt":38,"atk":164,"hp":2889},"Piata Basement":{"str":21,"mnt":0,"atk":18,"hp":300},"Rappy Cave":{"str":90,"mnt":33,"atk":244,"hp":5000},"Soldier's Island":{"str":65,"mnt":172,"atk":299,"hp":8240},"Vahal Fort":{"str":90,"mnt":0,"atk":216,"hp":2500},"Zio's Fort":{"str":28,"mnt":30,"atk":92,"hp":1523},"Climate Center":{"str":100,"mnt":26,"atk":150,"hp":2580},"Garuberk Tower":{"str":99,"mnt":50,"atk":176,"hp":7524},"Weapon Plant":{"str":26,"mnt":100,"atk":41,"hp":2100},"Anger Tower":{"str":78,"mnt":0,"atk":227,"hp":2750},"Courage Tower":{"str":40,"mnt":178,"atk":240,"hp":5499},"Strength Tower":{"str":94,"mnt":42,"atk":286,"hp":5499},"Air Castle":{"str":35,"mnt":91,"atk":228,"hp":6383},"Kuran":{"str":100,"mnt":1,"atk":230,"hp":4540},"Reshel":{"str":40,"mnt":0,"atk":22,"hp":1920},"Mile":{"str":95,"mnt":20,"atk":279,"hp":1440}},"bosses":{"Alys":["Physical",["Attack","Flamebolt","Lightning"]],"Blood Saber":["Physical",["Airslash","Attack","Deban","Shift","Vol"]],"Chaos Bringer":["Physical",["Attack","Doran","Rimit","Seals","Shift","Vol"]],"Chaos Sorcerer":["Laser",["Attack","Corrosion","Flaeli","Hewn","Legeon","Mindblast","Shadowbind","Tandle"]],"Cula-Bellr":["Physical",["Attack","Firebreath","Lightbreath","Raybreath"]],"D-Elm-Lars":["Laser",["Attack","Flaeli","GiFoi","GiWat","GiZan","Tandil"]],"Dark Marauder":["Physical",["Attack","Doran","Rimit","Seals","Shift"]],"Dark Rider":["Laser",["Attack","Ray Spear","Throwlancer"]],"Desert Leech":["Physical",["Attack","Earthquake","Sandstorm"]],"Dominator":["Physical",["Attack","Doubleslash","LaserCannon","Phononmaser"]],"Fanbite":["Physical",["Attack","Spiralblade"]],"Fract Ooze":["Thunder",["Attack","Cell Split"]],"Frost Saber":["Physical",["Airslash","Attack","Deban","GiWat","Shift","Vol"]],"Gi-Le-Farg":["Laser",["Attack","Flaeli","GiFoi","GiZan","Tandil"]],"Grasshound":["Physical",["Attack","Spiralblade"]],"Greneris":["Physical",["Attack (AOE)","Doran","Foi","Forceflash","Gelun","Rimit","Seals","Shift","Vol","Zan"]],"Gy-Laguiah":["Physical",["Attack","Firebreath","Raybreath"]],"Illusionist":["Laser",["Attack","Corrosion","Deathspell","Flaeli","Hewn","Legeon","Mindblast","Shadowbind","Tandle"]],"Imagio Mage":["Laser",["Attack","Corrosion","Deathspell","Flaeli","Hewn","Legeon","Mindblast","Shadowbind","Tandle"]],"Juza":["Physical",["Attack (AOE)","Doran","Foi","Forceflash","Gelun","Rimit","Seals","Vol","Wat","Zan"]],"Le-Faw-Gan":["Laser",["Attack","GiFoi","GiZan","Tandil"]],"Leviathan":["Physical",["Attack","Earthquake","Maelstrom","Sandstorm"]],"Life Deleter":["Physical",["Attack","Micromissile","Micromissle","Stasisball"]],"Phantom":["Laser",["Attack","Corrosion","Deathspell","EvilEye","Hewn"]],"Sandworm":["Physical",["Attack","Earthquake","Sandstorm"]],"Servant":["Physical",["Attack","Motorcannon"]],"Sky Tiara":["Physical",["Attack","Supersonic","Windstorm"]],"Snow Slug":["Physical",["Attack","Cell Split"]],"Spector":["Laser",["Attack","Corrosion","Deathspell","Evil Eye","EvilEye","Hewn"]],"Twin Arms":["Physical",["Bladeshine","Hakenbolt"]],"Dark Falz":["Laser",["Attack","Lightbreath"]],"Dark Force 1":["Physical",["Attack (AOE)","Burstroc","Flareshot","Phonomaser","Phononmaser"]],"Dark Force 2":["Physical",["Evil Eye","Lightshower","Shadowbreath"]],"Dark Force 3":["Physical",["Attack","Corrosion","Mindblast","Shadowbind"]],"De-Vars":["Physical",["Attack","Disruptarm"]],"King Rappy":["Physical",["Attack","Earthquake"]],"Lashiec":["Physical",["Anothergate","Possession","ThunderHalbert"]],"Re-Faze":["Physical",["Attack (AOE)","Megid"]],"Sa-Lews":["Physical",["Flaeli","Hewn","Legeon","Mindblast","Tandle"]],"Xe-A-Thoul":["Thunder",["Attack","Flaeli","GiFoi","GiWat","GiZan","Tandil"]],"Zio (After Neutralized)":["Laser",["Attack","Black Wave","Corrosion","Hewn"]]},"moves":{"Flamebolt":[80,"str","MDEF","Fire"],"Lightning":[40,"str","MDEF","Thunder"],"Airslash":[0,"atk","DEF","Physical"],"Flaeli":[72,"mnt","MDEF","Fire"],"Hewn":[56,"mnt","MDEF","Physical"],"Corrosion":[64,"mnt","MDEF","Physical"],"Legeon":[96,"mnt","MDEF","Laser"],"Tandle":[72,"mnt","MDEF","Thunder"],"Lightbreath":[64,"str","MDEF","Thunder"],"Firebreath":[32,"str","MDEF","Fire"],"Raybreath":[72,"str","MDEF","Laser"],"GiZan":[48,"mnt","MDEF","Physical"],"GiWat":[88,"mnt","MDEF","Ice"],"GiFoi":[56,"mnt","MDEF","Fire"],"Tandil":[104,"mnt","MDEF","Thunder"],"Throwlancer":[136,"str","DEF","Laser"],"Ray Spear":[16,"atk","DEF","Laser"],"Sandstorm":[96,"atk","DEF","Physical"],"Earthquake":[0,"atk","DEF","Physical"],"Doubleslash":[32,"atk","DEF","Physical"],"Phononmaser":[88,"str","DEF","Physical"],"LaserCannon":[0,"atk","DEF","Laser"],"Spiralblade":[0,"atk","DEF","Physical"],"Cell Split":[80,"str","DEF","Physical"],"Forceflash":[36,"mnt","MDEF","Laser"],"Foi":[20,"mnt","MDEF","Fire"],"Zan":[16,"mnt","MDEF","Physical"],"Wat":[24,"mnt","MDEF","Ice"],"Maelstrom":[32,"atk","DEF","Physical"],"Micromissile":[0,"atk","DEF","Physical"],"Micromissle":[0,"atk","DEF","Physical"],"Motorcannon":[0,"atk","DEF","Physical"],"Supersonic":[150,"str","DEF","Physical"],"Windstorm":[32,"atk","DEF","Physical"],"Hakenbolt":[36,"atk","DEF","Physical"],"Bladeshine":[0,"atk","DEF","Physical"],"Flareshot":[16,"atk","DEF","Laser"],"Phonomaser":[88,"str","DEF","Physical"],"Burstroc":[72,"str","MDEF","Physical"],"Shadowbreath":[112,"atk","MDEF","Physical"],"Lightshower":[120,"str","MDEF","Thunder"],"Disruptarm":[160,"str","DEF","Physical"],"ThunderHalbert":[0,"atk","DEF","Thunder"],"Anothergate":[148,"mnt","MDEF","Physical"],"Megid":[112,"mnt","MDEF","Light"],"Black Wave":[112,"mnt","MDEF","Physical"]},"resist":{"Ceramic Armor":"Fire","Zircon Armor":"Fire","Ceramic Mail":"Fire","Psychic Mail":"Psychic","Psychic Robe":"Psychic","Psychic Suit":"Psychic","Psychic Shield":"Psychic","Plasma Field":"Laser","Psychic Circlet":"Psychic","Psychic Crown":"Psychic","Ceramic Gear":"Fire","Zircon Gear":"Fire","Ceramic Helmet":"Fire","Dezo Ring":"Ice","Mota Ring":"Fire","Palma Ring":"Thunder","Rykros Ring":"Thunder"}};
+let lastParty = [], levelTable = null, levelSeed = null, enemyNames = [], enemyElements = [];
+let fightNow = null, fightChecked = false, alertTimer = null;
+
+const PLACE_TO_LOC = {
+    Ladea_Entered: 'Ladea Tower', Monsen_Entered: 'Monsen Fissure', Nurvus_Entered: 'Nurvus',
+    Piata_Entered: 'Piata Basement', Rappy_Entered: 'Rappy Cave', Soldiers_Entered: "Soldier's Island",
+    Vahal_Entered: 'Vahal Fort', ZioFort_Entered: "Zio's Fort", Climate_Entered: 'Climate Center',
+    Garuberk_Entered: 'Garuberk Tower', WeaponPlant_Entered: 'Weapon Plant', Anger_Entered: 'Anger Tower',
+    Courage_Entered: 'Courage Tower', Strength_Entered: 'Strength Tower', AirCastle_Entered: 'Air Castle',
+    Kuran_Entered: 'Kuran', Reshel_Entered: 'Reshel', Mile_Entered: 'Mile' };
+// The spoiler log's names for places that differ from the handbook's
+const SPOILER_PLACES = {
+    'Climate Center': ['climate boss'], 'Weapon Plant': ['weapon boss'], 'Mile': ['mile ranch'],
+    "Soldier's Island": ['soldiers island'], "Zio's Fort": ['zios fort'], 'Air Castle': ['castle guard', 'castle ruler'] };
+
+async function loadLevelTable() {
+    const seed = spoilerData?.seed || '';
+    if (levelTable && seed === levelSeed) return;
+    levelTable = null; levelSeed = seed;
+    if (!seed) return;
+    try {
+        const r = await (await fetch(appBase() + '/level-table?seed=' + encodeURIComponent(seed))).json();
+        levelTable = r.table || null;
+        enemyNames = r.enemies || [];
+        enemyElements = r.elements || [];
+    } catch (err) { /* the tracker app isn't running */ }
+}
+
+// The hardest hit the boss has on this member at a given DEF/MDEF: top damage roll, halved by resist gear
+function worstHit(loc, boss, gear, def, mdef, average) {
+    const where = TRAIN.locs[loc], [atkEl, names] = TRAIN.bosses[boss];
+    const resists = gear.map(g => [g, TRAIN.resist[g]]).filter(x => x[1]);
+    let worst = { dmg: 0, move: '—' };
+    for (const name of names) {
+        const mv = TRAIN.moves[name];
+        let value, scale, save, element;
+        if (name === 'Attack') { value = where.atk; scale = where.str; save = 'DEF'; element = atkEl; }
+        else if (mv) { const [p, sc, sv, el] = mv; scale = where[sc]; value = p + scale; save = sv; element = el; }
+        else continue;
+        if (!average) value += Math.floor(scale * 0.44);        // the top damage roll
+        const r = resists.find(x => x[1] === element);
+        if (r) value = r[0] === 'Plasma Field' ? 0 : Math.floor(value / 2);
+        const dmg = Math.max(1, Math.min(999, value - (save === 'DEF' ? def : mdef)));
+        if (dmg > worst.dmg) worst = { dmg, move: name };
+    }
+    return worst;
+}
+
+// Green check: survives a top roll now. Yellow triangle: survives an average one. Red octagon: doesn't
+const TRAIN_MARKS = {
+    good: '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="#1a9e3f"/><path d="M5 10.5l3.5 3.5L15 7" fill="none" stroke="#fff" stroke-width="2.6"/></svg>',
+    mid: '<svg viewBox="0 0 20 20"><path d="M10 1.5L19 18H1z" fill="#f5c518"/><path d="M10 7v5.5M10 14.5v2" stroke="#111" stroke-width="2.4"/></svg>',
+    low: '<svg viewBox="0 0 20 20"><path d="M6 1h8l5 5v8l-5 5H6l-5-5V6z" fill="#d7261e"/><path d="M6 6l8 8M14 6l-8 8" stroke="#fff" stroke-width="2.6"/></svg>' };
+
+function trainingMark(m, loc, boss, needs) {
+    if (needs === 'ok') return TRAIN_MARKS.good;
+    const typical = worstHit(loc, boss, m.gear, m.stats.def, m.stats.mdef, true);
+    return m.max > typical.dmg ? TRAIN_MARKS.mid : TRAIN_MARKS.low;
+}
+
+function trainingRow(m, loc, boss) {
+    const table = levelTable[m.name] || {}, now = m.stats;
+    for (let lv = m.lv; lv <= 99; lv++) {
+        let hp = m.max, def = now.def, mdef = now.mdef;
+        if (lv > m.lv) {
+            const t = table[lv], c = table[m.lv];       // [max HP, mental, agility]
+            if (!t) continue;
+            // defence = agility + armour, magic defence = mental + armour: keep what the gear adds
+            hp = t[0];
+            mdef += t[1] - (c ? c[1] : now.mnt);
+            def += t[2] - (c ? c[2] : now.agi);
+        }
+        const w = worstHit(loc, boss, m.gear, def, mdef);
+        if (hp > w.dmg) return { to: lv === m.lv ? 'ok' : lv, hp, w };
+    }
+    return { to: 'over 99', hp: '—', w: worstHit(loc, boss, m.gear, now.def, now.mdef) };
+}
+
+// Which boss this fight is, or null for an ordinary one. It's boss-sized (the location's boss HP), or it carries
+// the boss's own name (bosses that come in groups, with less HP each); ordinary enemies are far weaker
+function bossFight(fight) {
+    const loc = PLACE_TO_LOC[fight.place];
+    if (!loc || !spoilerData?.bosses) return null;
+    const plain = s => (s || '').toUpperCase().replace(/[^A-Z0-9]|W/g, '');     // the ROM writes "-" as "w"
+    const enemy = plain(enemyNames[fight.enemy]);
+    const names = (SPOILER_PLACES[loc] || [loc.toLowerCase()]).map(k => spoilerData.bosses[k]).filter(Boolean)
+        .map(n => Object.keys(TRAIN.bosses).find(b => b === n || b.startsWith(n + ' ('))).filter(Boolean);
+    const named = names.find(n => plain(n).slice(0, 10) === enemy);
+    const hp = TRAIN.locs[loc].hp;
+    if (named && fight.hp >= hp * 0.4) return { loc, boss: named };
+    if (names.length && fight.hp >= hp * 0.8) return { loc, boss: names[0] };
+    return null;
+}
+
+// The elements that do damage, by their place in the ROM's list (the rest only kill outright)
+const ELEMENTS = { 0: 'Physical', 1: 'Energy', 2: 'Fire', 3: 'Gravity', 4: 'Ice', 5: 'Holy', 6: 'Thunder',
+                   10: 'Psychic', 12: 'Light' };
+
+function elementLines(enemy) {
+    const values = enemyElements[enemy];
+    if (!values) return '';
+    const named = test => Object.keys(ELEMENTS).filter(i => test(values[i])).map(i => ELEMENTS[i]).join(', ');
+    return [['Weak to', named(v => v > 2)], ['Resists', named(v => v === 1)], ['Immune to', named(v => v === 0)]]
+        .filter(x => x[1]).map(x => `<div><small>${x[0]}: ${x[1]}</small></div>`).join('');
+}
+
+async function checkFight(fight) {
+    fightNow = fight;
+    const alertBox = document.getElementById('training-alert');
+    if (!fight) { fightChecked = false; alertBox.style.display = 'none'; return; }
+    if (fightChecked) return;
+    fightChecked = true;                        // once a fight: buffs and damage later on don't change the answer
+    await loadLevelTable();
+    const found = levelTable && bossFight(fight);
+    if (!found || !fightNow) return;
+    const post = low => fetch(appBase() + '/run-info', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ boss: found.boss, low }) }).catch(() => {});       // for the run log
+    const rows = lastParty.filter(m => m.stats).map(m => {
+        const r = trainingRow(m, found.loc, found.boss);
+        const now = worstHit(found.loc, found.boss, m.gear, m.stats.def, m.stats.mdef);
+        return { m, r, now, mark: trainingMark(m, found.loc, found.boss, r.to) };
+    });
+    post(rows.filter(x => x.r.to !== 'ok').map(x => x.m.name));
+    if (!rows.length || !trainingOn) return;
+    alertBox.classList.toggle('all-good', rows.every(x => x.r.to === 'ok'));
+    alertBox.innerHTML = `<b>${found.boss}</b>` + elementLines(fight.enemy) + rows.map(({ m, r, now, mark }) =>
+        `<div>${mark} ${m.name}: level ${m.lv}` + (r.to === 'ok' ? '' :
+            `, needs ${r.to} <small>(${now.move} can hit for ${now.dmg}, max HP ${m.max})</small>`) + '</div>').join('') +
+        '<small>Click to close</small>';
+    alertBox.style.display = 'block';
+    clearTimeout(alertTimer);                   // gone after 20 seconds, if not clicked away first
+    alertTimer = setTimeout(() => { alertBox.style.display = 'none'; }, 20000);
 }
 
 function toggleWonderMode(on) {
@@ -989,89 +1154,6 @@ const OBJECTIVE_LOCATION_MAP = {
     "zios fort":              { locId: "ziofort",            clearedKey: "ZiosFort_Cleared" }
 };
 
-function parseSpoilerFile(text) {
-    const result = {
-        seed: null,
-        flagString: null,
-        objectives: [],
-        bosses: {},
-        entrances: {}
-    };
-
-    const lines = text.split('\n');
-    let section = null;
-    let sawObjectives = false;
-
-    for (let i = 0; i < lines.length; i++) {
-        const raw = lines[i];
-        const line = raw.trim();
-
-        if (line.startsWith('Seed #:')) {
-            result.seed = line.replace('Seed #:', '').trim();
-            continue;
-        }
-        if (line.startsWith('Flag String:')) {
-            result.flagString = line.replace('Flag String:', '').trim();
-            continue;
-        }
-
-        // Section header recognition
-        if (line === 'Objectives:')     { section = 'objectives'; sawObjectives = true; continue; }
-        if (line === 'Treasures:')      { section = 'treasures'; continue; }
-        if (line === 'Bosses:')         { section = 'bosses'; continue; }
-        if (line === 'Party:')          { section = 'party'; continue; }
-        if (line === 'Location Swaps:' || line === 'Entrances:') { 
-            section = 'entrances'; 
-            continue; 
-        }
-
-        // Skip section lines or unknown content
-        if (line.endsWith(':') && !line.includes('-->')) {
-            // Catches any unhandled section headers
-            continue;
-        }
-
-        // Section data parsing
-        if (section === 'objectives' && line !== '') {
-            result.objectives.push({
-                text: line,
-                locId: null,
-                clearedKey: null,
-            });
-        } else if (section === 'bosses' && line.includes('-->')) {
-            const parts = line.split('-->');
-            if (parts.length === 2) {
-                const locName = parts[0].trim().toLowerCase();
-                const bossName = parts[1].trim();
-                result.bosses[locName] = bossName;
-            }
-        } else if (section === 'entrances' && line.includes('-->')) {
-            const parts = line.split('-->');
-            if (parts.length === 2) {
-                const origin = parts[0].trim().toLowerCase();
-                const destination = parts[1].trim().toLowerCase();
-                result.entrances[origin] = destination;
-            }
-        }
-    }
-
-    // Link objective text to location keys and boss clears
-    for (const objective of result.objectives) {
-        const mapping = resolveObjectiveMapping(objective.text, result.bosses, result.entrances);
-        if (mapping) {
-            objective.locId = mapping.locId;
-            objective.clearedKey = mapping.clearedKey;
-        }
-    }
-
-    // A ring hunt seed's log has an Objectives section with nothing in it: the goal is the five rings
-    result.ringHunt = sawObjectives && result.objectives.length === 0;
-    // The flag string's first letter is the goal mode: W is Wonder (objectives stay hidden until done)
-    result.wonder = /^W/i.test(result.flagString || '');
-
-    return result;
-}
-
 function resolveObjectiveMapping(objName, bosses = null, entrances = null) {
     let key = objName.toLowerCase().trim();
 
@@ -1102,9 +1184,13 @@ function resolveObjectiveMapping(objName, bosses = null, entrances = null) {
     return null;
 }
 
-// A spoiler log's text, from Seed Select or handed over by the tracker app when the randomizer writes a new one
-function loadSpoilerText(text) {
-        spoilerData = parseSpoilerFile(text);
+// A seed as the app read it from its ROM, from Seed Select or handed over when the randomizer writes a new one
+function loadSeed(data) {
+        spoilerData = data;
+        for (const objective of spoilerData.objectives) {      // each to its pin and its clear flag
+            const mapping = resolveObjectiveMapping(objective.text, spoilerData.bosses, spoilerData.entrances);
+            if (mapping) Object.assign(objective, mapping);
+        }
         localStorage.setItem('ps4_spoiler', JSON.stringify(spoilerData));
         localStorage.removeItem('psiv_swap_seen');     // a new seed: its places are all unvisited
         forgetVisits();
@@ -1115,11 +1201,8 @@ function loadSpoilerText(text) {
         populateObjectivesFromSpoiler();
         updateSeedDisplay();
         initObjectives();
-        render();
-        save();
-
-        const btn = document.getElementById('seed-select-btn');
-        if (btn) btn.classList.add('seed-loaded');
+        save();                                  // ticks what the game already has done, and redraws
+        document.getElementById('seed-select-btn')?.classList.add('seed-loaded');
 }
 
 function seedNote(msg) {
@@ -1140,12 +1223,12 @@ function seedNote(msg) {
 // Seed Select: the tracker app's own file dialog (opens in the seed folder); the page's file chooser otherwise
 async function selectSeed() {
     try {
-        const r = await (await fetch(appBase() + '/seeds/pick-spoiler', { method: 'POST' })).json();
+        const r = await (await fetch(appBase() + '/seeds/pick-rom', { method: 'POST' })).json();
         if (r.can_pick) {
             if (r.picked) {
-                loadSpoilerText(r.text);
-                seedNote(`Loaded seed ${spoilerData && spoilerData.seed ? spoilerData.seed : ''} from ${r.name}`);
-            } else if (r.error) seedNote(`Couldn't read that file: ${r.error}`);
+                loadSeed(r.data);
+                seedNote(`Loaded seed ${r.data.seed} from ${r.name}`);
+            } else if (r.error) seedNote(r.error);
             return;
         }
     } catch (err) {}
@@ -1166,13 +1249,13 @@ async function pickSeedFolder() {
         const info = await (await fetch(appBase() + '/seeds')).json();
         let body = {};
         if (!info.can_pick) {
-            const p = prompt('Folder the randomizer writes its spoiler logs to:', info.seed_folder || '');
+            const p = prompt('Folder the randomizer writes its seed ROMs to:', info.seed_folder || '');
             if (!p) return;
             body = { path: p };
         }
         const r = await (await fetch(appBase() + '/seeds/pick-folder', { method: 'POST',
             headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
-        seedNote(r.seed_folder ? `New spoiler logs in ${r.seed_folder} will load by themselves.` : 'No seed folder set.');
+        seedNote(r.seed_folder ? `New seeds in ${r.seed_folder} will load by themselves.` : 'No seed folder set.');
     } catch (err) { seedNote('The seed folder needs the tracker app running.'); }
 }
 
@@ -1195,31 +1278,30 @@ async function toggleMdplus() {
 }
 setTimeout(() => showMdplus(), 1500);
 
-function loadSpoilerFile(input) {
-    if (!input.files || !input.files[0]) return;
-    const file = input.files[0];
-    const reader = new FileReader();
-    reader.onload = (e) => {
-        const text = e.target.result;
-        spoilerData = parseSpoilerFile(text);
-        localStorage.setItem('ps4_spoiler', JSON.stringify(spoilerData));
-        localStorage.removeItem('psiv_swap_seen');     // a new seed: its places are all unvisited
-        forgetVisits();
-        applyRetraceForSeed();
-        applyRingHuntForSeed(true);
-        applyWonderForSeed();
+async function showLevelFix(on) {
+    if (on === undefined) {
+        try { on = (await (await fetch(appBase() + '/seeds')).json()).level_fix; } catch (err) { return; }
+    }
+    const btn = document.getElementById('level-fix-btn');
+    btn.textContent = on ? '💾 Level fix: on' : '💾 Level fix: off';
+    btn.classList.toggle('active-mode', on);
+}
+async function toggleLevelFix() {
+    try { showLevelFix((await (await fetch(appBase() + '/seeds/level-fix', { method: 'POST' })).json()).level_fix); }
+    catch (err) { seedNote('The level fix needs the tracker app running.'); }
+}
+setTimeout(() => showLevelFix(), 1500);
 
-        populateObjectivesFromSpoiler();
-        updateSeedDisplay();
-        initObjectives();
-        render();
-        save();
-
-        const btn = document.getElementById('seed-select-btn');
-        if (btn) btn.classList.add('seed-loaded');
-    };
-    reader.readAsText(file);
+async function loadRomFile(input) {
+    const file = input.files && input.files[0];
     input.value = '';
+    if (!file) return;
+    try {
+        const r = await (await fetch(appBase() + '/seeds/rom?name=' + encodeURIComponent(file.name),
+            { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file })).json();
+        if (r.data) { loadSeed(r.data); seedNote(`Loaded seed ${r.data.seed} from ${file.name}`); }
+        else seedNote(r.error);
+    } catch (err) { seedNote('Reading a seed needs the tracker app running.'); }
 }
 
 function populateObjectivesFromSpoiler() {
@@ -1251,6 +1333,9 @@ function updateSeedDisplay() {
     const numEl = document.getElementById('seed-num-display');
     const flagEl = document.getElementById('seed-flag-display');
     const label = document.getElementById('obj-seed-label');
+
+    fetch(appBase() + '/run-info', { method: 'POST', headers: { 'Content-Type': 'application/json' },    // run log
+        body: JSON.stringify({ seed: spoilerData?.seed, flags: spoilerData?.flagString }) }).catch(() => {});
 
     if (spoilerData && spoilerData.seed) {
         numEl.textContent = spoilerData.seed;
@@ -1581,7 +1666,10 @@ const locationsData = [
     { id: "zelan_space", title: "Zelan", x: 35, y: 50, planet: "space", req: "machinekey", totalChests: 6 }
 ];
 
-function checkLogic(loc) {
+// What a place needs inside, not at its door: an entrance that leads elsewhere opens without them
+const INSIDE_ONLY = ['Alshline', 'Frademantl', 'platekey', 'vahalkey'];
+
+function checkLogic(loc, moved) {
     if (loc.id === "edge") {
         if (ringHuntActive) {
             const rings = ["Algo Ring", "Mota Ring", "Dezo Ring", "Palm Ring", "Rykr Ring"];
@@ -1591,9 +1679,10 @@ function checkLogic(loc) {
             return activeCount === 8;
         }
     }
-    if (loc.req && state[loc.req] !== true) return false;
-    if (loc.either && !loc.either.some(r => state[r] === true)) return false;
-    if (loc.reqs && !loc.reqs.every(r => state[r] === true)) return false;
+    const has = r => state[r] === true || (moved && INSIDE_ONLY.includes(r));
+    if (loc.req && !has(loc.req)) return false;
+    if (loc.either && !loc.either.some(has)) return false;
+    if (loc.reqs && !loc.reqs.every(has)) return false;
     if (loc.planet === 'dezolis') {
         const onFoot = (id) => id.includes('hanger') || id.includes('ryuon') || id.includes('raja');
         if (!onFoot(loc.id)) {
@@ -1776,6 +1865,7 @@ function retranceLabel(id) {
 }
 
 function switchMap(target, btn) {
+    queueMicrotask(() => { if (typeof showWorldDot === 'function') showWorldDot(); });
     const container = document.getElementById('maps-container');
     if (!container) return;
     if (target === 'auto') { target = autoMapTarget(); btn = document.querySelector(`.map-tab[data-map="${target}"]`); }
@@ -1816,7 +1906,7 @@ function switchMap(target, btn) {
             const isCleared = clearedLocs[l.id] || (twoZone ? state[TWO_ZONE_PINS[src]] === true : isAutoCleared);
             // A shuffled entrance you've been through: reaching its door isn't enough, the place behind it needs its
             // own items too (Esper Mansion's Frademantl, Plate System's Plate Key, Birth Valley's Alshline...)
-            const isAccessible = checkLogic(l) && (!swapped || !seen || src === l.id || insideReqsMet(srcLoc));
+            const isAccessible = checkLogic(l, swapped && (!seen || src !== l.id)) && (!swapped || !seen || src === l.id || insideReqsMet(srcLoc));
             const isRetrance = l.isRetrance === true;
 
             let logicClass = "";
@@ -1979,6 +2069,7 @@ function showAutoMapBtn() {
     const left = Math.ceil((allMapsUntil - Date.now()) / 1000);
     btn.textContent = !autoMap ? '🛰 Auto Maps: off' : left > 0 ? `🛰 Auto Maps: on (${left}s)` : '🛰 Auto Maps: on';
     btn.classList.toggle('active-mode', autoMap);
+    if (typeof showDungeon === 'function') showDungeon(dungeonPos);
 }
 function toggleAutoMaps() {
     autoMap = !autoMap;
@@ -2027,6 +2118,7 @@ function markHere() {
 }
 
 function showParty(members) {
+    lastParty = members || [];
     // The panel is always drawn; it stays blank until the game gives a party
     if (!members || !members.length) { document.getElementById('party-list').innerHTML = ''; return; }
     document.getElementById('party-list').innerHTML = members.map(m => {
@@ -2043,8 +2135,18 @@ function showParty(members) {
                `<span class="lv">Lv ${m.lv}</span><span class="bars"><span class="hpbar"><span style="width:${pct}%"></span></span>` +
                (hasTp ? `<span class="tpbar"><span style="width:${tpPct}%"></span></span>` : '') + `</span>` +
                `<span class="nums"><span>${m.hp}/${m.max}</span>` + (hasTp ? `<span class="tpn">${m.tp}/${m.tpmax}</span>` : '') +
-               `</span></div>`;
+               `</span>` + gearAndStats(m) + `</div>`;
     }).join('');
+}
+
+// Under a member: attack/defences, the four stats, and what they wear (both hands, head, body)
+function gearAndStats(m) {
+    if (!m.stats) return '';
+    const s = m.stats;
+    const line = list => list.map(([label, key]) => `<span>${label} <b>${s[key]}</b></span>`).join('');
+    return `<div class="detail"><div class="stats">${line([['ATK', 'atk'], ['DEF', 'def'], ['MDEF', 'mdef']])}</div>` +
+           `<div class="stats">${line([['STR', 'str'], ['MNT', 'mnt'], ['AGI', 'agi'], ['DEX', 'dex']])}</div>` +
+           `<div class="gear">${m.gear.filter(Boolean).join(' · ')}</div></div>`;
 }
 
 // The relay's counters run from its start; the page adds what's new to this run's totals (kept until a new game/RESET)
@@ -2186,10 +2288,11 @@ function connectWebSocket() {
     ws.onmessage = (event) => {
         let payload;
         try { payload = JSON.parse(event.data); } catch (err) { return; }
+        if ('_pos' in payload) { showDungeon(payload._pos); return; }
         if (payload._note) { seedNote(payload._note); return; }
-        if (payload._spoiler) {          // the app found a new spoiler log in the seed folder
-            loadSpoilerText(payload._spoiler.text);
-            seedNote(`Loaded seed ${spoilerData && spoilerData.seed ? spoilerData.seed : ''} from ${payload._spoiler.name}`);
+        if (payload._seed) {             // the app found a new seed ROM in the seed folder
+            loadSeed(payload._seed.data);
+            seedNote(`Loaded seed ${spoilerData && spoilerData.seed ? spoilerData.seed : ''} from ${payload._seed.name}`);
             return;
         }
 
@@ -2238,11 +2341,12 @@ function applyGameData(newData) {
     const fromGame = newData['Game_Read'] === true && newData['Emulator_Connected'] === true;
     if ('Run_Counts' in newData) countRun(newData['Run_Counts']);
     if (fromGame && Array.isArray(newData['Party']) && newData['Party'].length) showParty(newData['Party']);
+    if (fromGame && 'Fight' in newData) checkFight(newData['Fight']);
     if ('Here' in newData && (newData['Here'] || '') !== herePlace) { herePlace = newData['Here'] || ''; markHere(); }
     if ('World' in newData && (newData['World'] || '') !== hereWorld) { hereWorld = newData['World'] || ''; followMap(); }
     let changed = false, opened = false;
     for (const key in newData) {
-        if (['Remote_Toggle', 'Remote_Reset', 'Auto_Start', 'Auto_Stop', 'Auto_Stop_Ago', 'Here', 'World', 'Party', 'Run_Counts'].includes(key)) continue;
+        if (['Remote_Toggle', 'Remote_Reset', 'Auto_Start', 'Auto_Stop', 'Auto_Stop_Ago', 'Here', 'World', 'Party', 'Fight', 'Run_Counts'].includes(key)) continue;
         if (!fromGame && key !== 'Emulator_Connected' && key !== 'Game_Read') continue;
         // Re-entrance towns: checked when you walk in, and they stay checked (randomized entrances)
         if (key.endsWith('_Entered')) {
@@ -2559,6 +2663,7 @@ window.onload = () => {
     }
 
     showStats();
+    showTraining();
     initResizeHandles();
     applyRingHuntForSeed(false);          // Ring Hunt Mode isn't saved: the loaded seed says whether it's on
     applyWonderForSeed();                 // nor is Wonder Mode
@@ -2634,6 +2739,228 @@ window.onload = () => {
     })();
     setTimeout(check, 3000);                 // give the app a moment to ask GitHub
     setInterval(check, 30 * 60 * 1000);      // and look again every half hour
+})();
+</script>
+<!-- Dungeon maps: in a dungeon the map area shows your floor (maps/dungeon), a dot for you and one per chest (grey once opened) -->
+<style>
+#map-resizer-wrap { position: relative; }
+#dungeon-view { display: none; position: absolute; inset: 0; z-index: 40; background: #121822; border-radius: 8px;
+    flex-direction: column; padding: 6px; box-sizing: border-box; }
+#dungeon-view.on { display: flex; }
+#dungeon-name { color: #fff; font: bold 16px 'Segoe UI', sans-serif; text-align: center; padding-bottom: 4px; }
+#dungeon-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+#dungeon-floor { position: relative; }
+#dungeon-img { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+.dungeon-chest, .dungeon-you { position: absolute; transform: translate(-50%, -50%); border-radius: 50%; border: 2px solid #000; }
+.dungeon-chest { width: 14px; height: 14px; background: #28ff3c; }
+.dungeon-chest.got { background: #8a9096; }
+.map-box .dungeon-you { z-index: 30; pointer-events: none; }
+.dungeon-you { width: 30px; height: 30px; border: 0; border-radius: 50%; background-size: cover; z-index: 1;
+    animation: you-pulse 1s ease-in-out infinite alternate; }
+.map-box .dungeon-you { width: 24px; height: 24px; }
+@keyframes you-pulse { from { box-shadow: 0 0 0 2px #fff, 0 0 3px 3px #ff2bd6; } to { box-shadow: 0 0 0 2px #fff, 0 0 10px 7px #ff2bd6; } }
+</style>
+<script>
+var dungeonPos = null, dungeonMaps = {}, dungeonFloor = null;
+// Following you is part of Auto Maps; the stream overlay shows whatever the tracker window sends
+const liveMaps = () => autoMap || document.body.classList.contains('overlay');
+function showDungeon(pos) {
+    dungeonPos = pos;
+    showWorldDot();
+    const view = document.getElementById('dungeon-view');
+    const floor = liveMaps() && pos ? dungeonMaps[pos.map] : null;
+    view.classList.toggle('on', !!floor);
+    if (!floor) return;
+    const stage = document.getElementById('dungeon-stage'), box = document.getElementById('dungeon-floor');
+    if (dungeonFloor !== floor) {
+        dungeonFloor = floor;
+        document.getElementById('dungeon-name').textContent = floor.name;
+        document.getElementById('dungeon-img').src = 'maps/dungeon/' + floor.img;
+    }
+    // as big as fits, but a small room isn't blown up past twice its size
+    const scale = Math.min(stage.clientWidth / floor.w, stage.clientHeight / floor.h, 2);
+    box.style.width = floor.w * scale + 'px';
+    box.style.height = floor.h * scale + 'px';
+    const dot = (cls, x, y) => {                    // x, y in game pixels
+        const d = document.createElement('div');
+        d.className = cls;
+        d.style.left = (x - floor.x) / floor.w * 100 + '%';
+        d.style.top = (y - floor.y) / floor.h * 100 + '%';
+        return d;
+    };
+    const marks = floor.chests.map(c => {
+        const d = dot(pos.opened.includes(c.id) ? 'dungeon-chest got' : 'dungeon-chest', c.x + 8, c.y + 22);
+        // chests side by side: nudge their dots apart so each one shows at any size
+        for (const o of floor.chests) {
+            const gap = (c.x - o.x) * scale;
+            if (o !== c && o.y === c.y && Math.abs(gap) < 16) d.style.marginLeft = Math.sign(gap) * (16 - Math.abs(gap)) / 2 + 'px';
+        }
+        return d;
+    });
+    if (pos.x !== null) {
+        const you = dot('', pos.x + 8, pos.y + 24), face = marker();
+        face.style.left = you.style.left;
+        face.style.top = you.style.top;
+        marks.push(face);
+    }
+    document.getElementById('dungeon-marks').replaceChildren(...marks);
+}
+// The planets: where each picture sits in the game's pixels (matched against the game's own drawing of the world,
+// which wraps around), so picture = game - offset
+const WORLD_DOTS = [   // by map number: picture name, offset x and y, world size, picture width and height
+    ['motavia', 60, 227, 4096, 3813, 3140],
+    ['dezolis', 61, 0, 4096, 3709, 2048],
+    ['rykros', 224, 350, 2048, 1600, 1364],
+];
+const HEADS = ['images/head_chaz.png', 'images/head_alys.png', 'images/head_hahn.png', 'images/head_rune.png',
+    'images/head_gryz.png', 'images/head_rika.png', 'images/head_demi.png', 'images/head_wren.png',
+    'images/head_raja.png', 'images/head_kyra.png', 'images/head_seth.png'];
+function marker() {                                 // you: the party leader's face
+    const d = document.createElement('div');
+    d.className = 'dungeon-you';
+    d.style.backgroundImage = `url('${HEADS[dungeonPos.lead] || HEADS[0]}')`;
+    return d;
+}
+function showWorldDot() {
+    document.querySelectorAll('.map-box .dungeon-you').forEach(d => d.remove());
+    const world = liveMaps() && dungeonPos && dungeonPos.x !== null ? WORLD_DOTS[dungeonPos.map] : null;
+    if (!world) return;
+    const [name, ox, oy, size, w, h] = world;
+    const box = document.querySelector('.map-box.loc-' + name);
+    const u = (dungeonPos.x + 8 - ox + size) % size, v = (dungeonPos.y + 24 - oy + size) % size;
+    if (!box || u > w || v > h) return;             // off the edge of the picture
+    const d = marker();
+    d.style.left = u / w * 100 + '%';
+    d.style.top = v / h * 100 + '%';
+    box.appendChild(d);
+}
+window.addEventListener('resize', () => showDungeon(dungeonPos));
+fetch('maps/dungeon/maps.json').then(r => r.json()).then(m => { dungeonMaps = m; showDungeon(dungeonPos); }).catch(() => {});
+</script>
+
+<!-- Stream overlay. At /overlay this page draws only the panels, placed for a 1920x1080 OBS Browser Source, and
+     mirrors the tracker window through the app's /mirror. It never reads the game itself or changes anything. -->
+<style>
+body.overlay { margin: 0; padding: 0; width: 1920px; height: 1080px; overflow: hidden; background: transparent !important; }
+body.overlay::before, body.overlay::after, body.overlay .tab-bar, body.overlay #update-bar, body.overlay #side-resize,
+body.overlay #run-stats, body.overlay #obj-seed-label { display: none !important; }
+body.overlay .main-row, body.overlay #side-panels { display: contents; }
+body.overlay #map-resizer-wrap, body.overlay #side-panels .panel { position: fixed; box-sizing: border-box; margin: 0;
+    overflow: hidden; background: #121822; border: 2px solid #2f8f8f; border-radius: 8px; min-width: 0; }
+body.overlay #map-resizer-wrap { left: 1018px; top: 4px; width: 898px; height: 512px; padding: 10px; }
+body.overlay #side-panels .panel:nth-of-type(3) { left: 1018px; top: 520px; width: 544px; height: 206px; }
+body.overlay #side-panels .panel:nth-of-type(2) { left: 1018px; top: 730px; width: 544px; height: 210px; padding: 6px 10px; }
+body.overlay #side-panels h3 { margin-bottom: 5px; }
+body.overlay #objectives-container { display: grid; grid-template-rows: repeat(4, 34px); grid-auto-flow: column;
+    grid-template-columns: 1fr 1fr; gap: 5px 10px; align-items: stretch; }
+body.overlay #side-panels .obj-container { margin: 0; min-width: 0; transform: none; }
+body.overlay #side-panels .obj-input { font-size: 15px; }
+body.overlay #side-panels #party-panel { display: block !important; left: 0; top: 749px; width: 1014px; height: 194px;
+    background: none !important; border: 0; box-shadow: none; backdrop-filter: none; padding: 0 4px; }
+body.overlay #party-panel h3 { display: none; }
+body.overlay #party-list { flex-direction: row; gap: 4px; height: 100%; }
+body.overlay .party-row { flex: 0 0 198px; min-width: 0; box-sizing: border-box; height: 100%; padding: 5px 8px; overflow: hidden;
+    background: #121822; border: 2px solid #2f8f8f; border-radius: 8px; display: flex; flex-flow: row wrap;
+    align-content: flex-start; justify-content: space-between; row-gap: 4px; font-size: 22px; line-height: 1.15; }
+body.overlay .party-row .lv { font-size: 16px; align-self: center; }
+body.overlay .party-row .bars, body.overlay .party-row .nums, body.overlay .party-row .detail { flex: 0 0 100%; min-width: 0; }
+body.overlay .party-row .nums { flex-direction: row; justify-content: space-between; font-size: 17px; color: #ddd; }
+body.overlay .party-row .nums > span:first-child::before { content: 'HP '; color: #999; font-size: 12px; }
+body.overlay .party-row .nums .tpn::before { content: 'TP '; color: #999; font-size: 12px; }
+body.overlay .party-row .detail { margin: 0; font-size: 12px; line-height: 19px; }
+body.overlay .party-row .detail .stats { justify-content: space-between; gap: 2px; white-space: nowrap; }
+body.overlay .party-row .detail b { font-size: 14px; }
+body.overlay .party-row .detail .gear { margin-top: 3px; font-size: 15px; line-height: 18px; }
+body.overlay .party-row .gear span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.overlay.race .party-row :is(.lv, .bars, .nums, .detail) { display: none; }
+body.overlay #side-panels #grid-items { display: grid; grid-template-columns: repeat(6, 1fr); grid-auto-rows: 52px; gap: 4px; }
+body.overlay #side-panels .item { width: auto; height: auto; min-width: 0; margin: 0; }
+body.overlay #side-panels .item img { width: 30px; height: 30px; margin-bottom: 3px; }
+body.overlay #side-panels .item .item-name { font-size: 12px; }
+body.overlay #side-panels .item .counter { bottom: 14px; }
+/* the tracker's own logo, stacked, in the space above the cam */
+.stream-logo { position: fixed; left: 1566px; top: 520px; width: 350px; height: 220px; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 6px; }
+.stream-logo .psiv-logo { height: auto; width: auto; max-width: 320px; max-height: 128px; margin: 0; top: 0; }
+.stream-logo .psiv-title-sub { margin: 0; padding: 0; border: 0; text-align: center; font-size: 36px; line-height: 1.05; }
+.stream-box { position: fixed; top: 1008px; width: 287px; height: 47px; line-height: 47px; text-align: center;
+    color: #fff; font: bold 32px 'Segoe UI', sans-serif; white-space: nowrap; overflow: hidden; }
+</style>
+<script>
+(function () {
+    const shown = () => document.querySelector('.map-tab.active')?.dataset.map || 'all';
+    const take = () => JSON.stringify({
+        state, objState, locState, clearedLocs, spoilerData, lastParty, herePlace,
+        swapSeen: localStorage.getItem('psiv_swap_seen'), map: shown(), ring: ringHuntActive, wonder: wonderModeActive,
+        retrance: document.body.classList.contains('show-retrace'), labels: labelsShown, stats: statsShown,
+        dungeon: autoMap ? dungeonPos : null, running: isRunning, startTime: isRunning ? startTime : 0, elapsed: isRunning ? 0 : elapsedTime });
+
+    if (location.pathname !== '/overlay') {                   // the tracker window: send what changed
+        let sent = '', busy = false, last = 0;
+        setInterval(async () => {
+            const now = take();
+            // unchanged ones are repeated now and then, so a restarted app gets it back
+            if (busy || (now === sent && Date.now() - last < 5000)) return;
+            busy = true;
+            try {
+                await fetch(appBase() + '/mirror', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: now });
+                sent = now; last = Date.now();
+            } catch (err) {}
+            busy = false;
+        }, 300);
+        return;
+    }
+
+    // The overlay: read only. No game connection, and nothing is sent back to the app
+    const realFetch = window.fetch.bind(window);
+    window.fetch = (url, opts) => opts?.method === 'POST' ? Promise.resolve(new Response('{}')) : realFetch(url, opts);
+    document.body.classList.add('overlay');
+    const box = left => { const d = document.createElement('div'); d.className = 'stream-box';
+        d.style.left = left + 'px'; document.body.appendChild(d); return d; };
+    const modeBox = box(72), timeBox = box(555);
+    const logo = document.querySelector('.psiv-title-inner').cloneNode(true);
+    logo.className = 'stream-logo';
+    document.body.appendChild(logo);
+    let seen = '', timer = { running: false, startTime: 0, elapsed: 0 };
+
+    function draw(s) {
+        timer = s;
+        state = s.state; objState = s.objState; locState = s.locState; clearedLocs = s.clearedLocs;
+        spoilerData = s.spoilerData; herePlace = s.herePlace; ringHuntActive = s.ring; wonderModeActive = s.wonder;
+        labelsShown = s.labels; autoMap = false;
+        if (s.swapSeen) localStorage.setItem('psiv_swap_seen', s.swapSeen); else localStorage.removeItem('psiv_swap_seen');
+        document.body.classList.toggle('show-retrace', s.retrance);
+        document.body.classList.toggle('labels-off', !s.labels);
+        document.body.classList.toggle('race', !s.stats);
+        document.getElementById('objectives-container').classList.toggle('ring-hunt-layout', s.ring);
+        initObjectives();
+        render();
+        switchMap(s.map);
+        showParty(s.lastParty);
+        showDungeon(s.dungeon);
+        document.querySelectorAll('#party-list .gear').forEach(g =>      // one piece of gear to a line
+            g.replaceChildren(...g.textContent.split(' · ').map(t => Object.assign(document.createElement('span'), { textContent: t }))));
+        const flags = spoilerData?.flagString || '';
+        const goal = s.ring ? 'Ring Hunt' : s.wonder ? 'Wonder' : { B: 'Boss Hunt', V: 'Voyage', M: 'Hunter\'s Mark' }[flags.charAt(0).toUpperCase()] || flags;
+        const mode = s.retrance && goal ? `${goal} + Retrance` : goal;
+        modeBox.textContent = mode;
+        modeBox.style.fontSize = mode.length > 22 ? '18px' : mode.length > 12 ? '27px' : '';
+    }
+
+    startAutotracker = function () {
+        (async function poll() {
+            try {
+                const text = await (await realFetch('/mirror', { cache: 'no-store' })).text();
+                if (text !== seen && text !== '{}') { draw(JSON.parse(text)); seen = text; }
+            } catch (err) { console.warn('overlay', err); }
+            setTimeout(poll, 300);
+        })();
+        setInterval(() => {
+            const t = Math.max(0, timer.running ? Date.now() - timer.startTime : timer.elapsed);
+            const two = n => String(Math.floor(n)).padStart(2, '0');
+            timeBox.textContent = `${two(t / 3600000)}:${two(t % 3600000 / 60000)}:${two(t % 60000 / 1000)}`;
+        }, 100);
+    };
 })();
 </script>
 </body>

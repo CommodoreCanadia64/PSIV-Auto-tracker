@@ -156,9 +156,16 @@ while true do
         local id = memory.read_u8(party_slots_addr + i)
         if id < 0x80 then
             local base = char_stats_addr + id * 0x80
-            party[#party + 1] = string.format("%d.%d.%d.%d.%d.%d.%d", id, memory.read_u16_be(base + 0x08),
-                memory.read_u16_be(base + 0x0E), memory.read_u16_be(base + 0x10), memory.read_u8(base + 0x16),
-                memory.read_u16_be(base + 0x12), memory.read_u16_be(base + 0x14))
+            local member = {id, memory.read_u16_be(base + 0x08), memory.read_u16_be(base + 0x0E),
+                memory.read_u16_be(base + 0x10), memory.read_u8(base + 0x16), memory.read_u16_be(base + 0x12),
+                memory.read_u16_be(base + 0x14)}
+            -- STR, MNT, AGI, DEX, attack, defence, magic defence: with equipment, then in battle; then the gear
+            for _, o in ipairs({0x19, 0x1C, 0x1F, 0x22}) do member[#member + 1] = memory.read_u8(base + o) end
+            for _, o in ipairs({0x24, 0x28, 0x2C}) do member[#member + 1] = memory.read_u16_be(base + o) end
+            for _, o in ipairs({0x1A, 0x1D, 0x20, 0x23}) do member[#member + 1] = memory.read_u8(base + o) end
+            for _, o in ipairs({0x26, 0x2A, 0x2E}) do member[#member + 1] = memory.read_u16_be(base + o) end
+            for o = 0x4C, 0x4F do member[#member + 1] = memory.read_u8(base + o) end
+            party[#party + 1] = table.concat(member, ".")
         end
     end
 
@@ -166,7 +173,7 @@ while true do
     local enemy_hp = memory.read_s16_be(enemy_hp_addr)
     local enemy_max = memory.read_u16_be(enemy_max_addr)
 
-    local out = string.format("%d,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%04X:%04X:%04X:%d:%02X:%s:%d",
+    local out = string.format("%d,%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%04X:%04X:%04X:%d:%02X:%s:%d:%d.%d",
         world,
         table.concat(q_flags, ","),
         table.concat(c_flags, ","),
@@ -174,7 +181,8 @@ while true do
         res.wand, res.sapphire, res.plate, res.vahal, res.machine, res.mantle,
         res.p_ring, res.m_ring, res.d_ring, res.r_ring, res.a_ring, res.mahlay,
         enemy_id, enemy_hp, enemy_max,
-        map_pointer, map_index, event_index, final_kills, game_mode, table.concat(party, "/"), pd3_cancels)
+        map_pointer, map_index, event_index, final_kills, game_mode, table.concat(party, "/"), pd3_cancels,
+        memory.read_u16_be(0xFFC030), memory.read_u16_be(0xFFC034))   -- the lead character's X and Y (dungeon maps)
     send(out)
   end
     emu.frameadvance()
