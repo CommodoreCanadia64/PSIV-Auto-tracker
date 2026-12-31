@@ -872,7 +872,7 @@ h3 { margin-top: 0; border-bottom: 1px solid var(--border); padding-bottom: 5px;
                 <button class="tab-btn" id="settings-btn" onclick="toggleSettings(event)" title="Settings">⚙ Settings</button>
                 <div class="settings-menu" id="settings-menu" onclick="event.stopPropagation()">
                     <button class="tab-btn toggle-btn" id="auto-map-btn" onclick="toggleAutoMaps()" title="Auto: the map follows you: your planet, and inside places their map and chests, with your leader's face where you are. Keep it off in races. A new item that opens places shows all four maps for 30 seconds. Picking a map by hand turns this off.">🛰 Auto Maps: on</button>
-                    <button class="tab-btn toggle-btn" id="labels-btn" onclick="toggleLabels()" title="Place names beside the pins (short codes on All Planets)">🏷 Labels: on</button>
+                    <button class="tab-btn toggle-btn" id="labels-btn" onclick="toggleLabels()" title="Place names beside the pins">🏷 Labels: on</button>
                     <button class="tab-btn toggle-btn" id="stats-btn" onclick="toggleStats()" title="The Party panel: HP/TP, ailments and run stats. Keep it off in races.">📊 Stats: off</button>
                     <button class="tab-btn toggle-btn" id="mdplus-btn" onclick="toggleMdplus()" title="Patch each new seed's ROM for MD+ (writes a separate '(MD+)' copy)">🎵 MD+: off</button>
                     <button class="tab-btn toggle-btn" id="level-fix-btn" onclick="toggleLevelFix()" title="Patch each new seed's ROM so Save and Continue show the party leader's level">💾 Level fix: on</button>
@@ -1774,7 +1774,7 @@ function shortName(title) { return title.replace(' - Retrance', '').replace('Tyl
 const TOWNS = new Set(['aiedo', 'birth', 'kadary', 'retrace-krup', 'mile', 'molcum', 'monsen', 'retrace-nalya', 'piata',
     'retrace-termi', 'tonoe', 'retrace-torinco', 'retrace-uzo', 'esper', 'gumbious', 'retrace-jut', 'retrace-meese',
     'retrace-raja', 'reshel', 'retrace-ryuon', 'hanger', 'retrace-zosa']);
-// Short codes (4 letters) for the All Planets view
+// Short codes (4 letters) for the stream overlay's All Planets view
 const PLACE_CODES = {
     aiedo: 'AIED', bio: 'BIOP', birth: 'BIRT', kadary: 'KADA', 'retrace-krup': 'KRUP', ladea: 'LADE', mile: 'MILE',
     molcum: 'MOLC', monsen: 'MONS', 'retrace-nalya': 'NALY', nurvus: 'NURV', passageway: 'PASS', piata: 'PIAT',
@@ -1865,7 +1865,7 @@ function retranceLabel(id) {
 }
 
 function switchMap(target, btn) {
-    queueMicrotask(() => { if (typeof showWorldDot === 'function') showWorldDot(); });
+    queueMicrotask(() => { if (typeof showWorldDot === 'function') { showCrater(); showWorldDot(); } });
     const container = document.getElementById('maps-container');
     if (!container) return;
     if (target === 'auto') { target = autoMapTarget(); btn = document.querySelector(`.map-tab[data-map="${target}"]`); }
@@ -1995,7 +1995,8 @@ function switchMap(target, btn) {
                 if (pin.textContent) { const n = document.createElement('span'); n.className = 'town-num';
                                        n.textContent = pin.textContent; pin.textContent = ''; pin.appendChild(n); }
             }
-            const lab = pinLabelText(l.id, target === 'all', p);
+            // full names; only the small stream overlay keeps the 4-letter codes on All Planets
+            const lab = pinLabelText(l.id, target === 'all' && document.body.classList.contains('overlay'), p);
             const badge = document.createElement('span');
             badge.className = lab.dest ? `pin-badge ${target === 'all' ? '' : 'badge-lg'}`
                 : `pin-label ${target === 'all' ? '' : 'label-lg'} ${logicClass === 'cleared' ? 'dim' : ''}`;
@@ -2308,6 +2309,7 @@ function connectWebSocket() {
         }
 
         applyGameData(payload);
+        showCrater();
     };
 
     ws.onclose = () => {
@@ -2754,6 +2756,8 @@ window.onload = () => {
 .dungeon-chest, .dungeon-you { position: absolute; transform: translate(-50%, -50%); border-radius: 50%; border: 2px solid #000; }
 .dungeon-chest { width: 14px; height: 14px; background: #28ff3c; }
 .dungeon-chest.got { background: #8a9096; }
+.edge-crater { position: absolute; pointer-events: none; image-rendering: auto;
+    left: 18.5681%; top: 47.2930%; width: 7.1335%; height: 7.1338%; }
 .map-box .dungeon-you { z-index: 30; pointer-events: none; }
 .dungeon-you { width: 30px; height: 30px; border: 0; border-radius: 50%; background-size: cover; z-index: 1;
     animation: you-pulse 1s ease-in-out infinite alternate; }
@@ -2768,7 +2772,8 @@ function showDungeon(pos) {
     dungeonPos = pos;
     showWorldDot();
     const view = document.getElementById('dungeon-view');
-    const floor = liveMaps() && pos ? dungeonMaps[pos.map] : null;
+    const floor = liveMaps() && pos && Date.now() >= allMapsUntil ?   // a new item: all maps first
+        dungeonMaps[pos.map] : null;
     view.classList.toggle('on', !!floor);
     if (!floor) return;
     const stage = document.getElementById('dungeon-stage'), box = document.getElementById('dungeon-floor');
@@ -2820,6 +2825,18 @@ function marker() {                                 // you: the party leader's f
     d.className = 'dungeon-you';
     d.style.backgroundImage = `url('${HEADS[dungeonPos.lead] || HEADS[0]}')`;
     return d;
+}
+// The Edge: the game opens its crater in Motavia once everyone has gathered for the last dungeon
+function showCrater() {
+    const box = document.querySelector('.map-box.loc-motavia');
+    if (!box) return;
+    const there = box.querySelector('.edge-crater');
+    if (!state['Edge_Open']) return there?.remove();
+    if (there) return;
+    const img = document.createElement('img');
+    img.className = 'edge-crater';
+    img.src = 'maps/motavia_edge.png';
+    box.prepend(img);                               // under the pins and labels
 }
 function showWorldDot() {
     document.querySelectorAll('.map-box .dungeon-you').forEach(d => d.remove());
@@ -2893,7 +2910,7 @@ body.overlay #side-panels .item .counter { bottom: 14px; }
         state, objState, locState, clearedLocs, spoilerData, lastParty, herePlace,
         swapSeen: localStorage.getItem('psiv_swap_seen'), map: shown(), ring: ringHuntActive, wonder: wonderModeActive,
         retrance: document.body.classList.contains('show-retrace'), labels: labelsShown, stats: statsShown,
-        dungeon: autoMap ? dungeonPos : null, running: isRunning, startTime: isRunning ? startTime : 0, elapsed: isRunning ? 0 : elapsedTime });
+        dungeon: autoMap && Date.now() >= allMapsUntil ? dungeonPos : null, running: isRunning, startTime: isRunning ? startTime : 0, elapsed: isRunning ? 0 : elapsedTime });
 
     if (location.pathname !== '/overlay') {                   // the tracker window: send what changed
         let sent = '', busy = false, last = 0;

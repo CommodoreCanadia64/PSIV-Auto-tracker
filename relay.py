@@ -179,6 +179,7 @@ if sys.stdout is None or sys.stderr is None:
     sys.stderr = sys.stderr or _log
 
 game_data = {
+    "Edge_Open": False,
     "AeroPrism": False, "Alshline": False, "EclipseTorch": False, "Elsydeon": False,
     "Hydrofoil": False, "Icedigger": False, "Psychowand": False, "Sapphire": False,
     "platekey": False, "vahalkey": False, "machinekey": False, "Frademantl": False,
@@ -727,6 +728,7 @@ def handle_sample(line):
     changed |= set_flag("Piata_Chest_1A", (parts[105] & 0x20) != 0) 
     
     changed |= set_flag("Molcum_Cleared", (parts[3] & 0x40) != 0)
+    changed |= set_flag("Edge_Open", (parts[28] & 0x20) != 0)     # EventFlag_Reunion ($DA): the game opens the crater
     changed |= set_flag("Monsen_Cleared", (parts[8] & 0x02) != 0)
     changed |= set_flag("RappyCave_Cleared", (parts[24] & 0x20) != 0)
     changed |= set_flag("Zelan_Cleared", (parts[15] & 0x80) != 0)

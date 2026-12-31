@@ -98,6 +98,9 @@ The tracker can start the randomizer for you and load each new seed by itself.
   counted down on the button. Picking a map by hand turns Auto Maps off; turn it back on in ⚙ Settings.
 - **Modes:** Ring Hunt, Wonder (objectives hidden until done) and Retrance turn on by themselves for the seed you
   load; the buttons still toggle them.
+- **Live maps** (with 🛰 Auto Maps on): inside a town, house or dungeon the floor you're on fills the map, with your
+  party leader's face where you're standing and a dot on each chest (green, grey once opened). On the planets the same
+  face marks your position.
 - **Pins:** show how many chests each location has. **Towns are diamonds, dungeons are circles.** Hover over one
   for a quick tooltip. Pins sit on the real spots on the map and never move.
 - **🏷 Labels** (in ⚙ Settings, on by default): every pin has its name beside it: the full name on a single planet,

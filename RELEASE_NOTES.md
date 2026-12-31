@@ -1,5 +1,25 @@
 Auto-tracker for the Phantasy Star IV "Profound Distortion" randomizer, for BizHawk or RetroArch.
 
+## New in v3.0.0: live maps
+
+### Maps that follow you
+- **Every town, house and dungeon floor**, drawn from the game's own data. With **🛰 Auto Maps** on, the map follows
+  you from room to room and your party leader's face marks where you're standing.
+- **A dot for every chest**, on the spot where it sits: green until you open it, grey after.
+- **You on the planets:** the same marker shows your position on Motavia, Dezolis and Rykros.
+- **New planet and Space maps**, drawn from the game. The crater at The Edge opens once all 8 objectives are done.
+- **Full place names** on All Planets.
+
+### Seeds
+- **No spoiler log needed:** the tracker reads the seed, objectives, bosses and shuffled entrances from the ROM.
+  **📁 Folder** now points at where the randomizer saves its ROMs.
+- **💾 Level fix** (in ⚙ Settings, on by default): Save and Continue show the party leader's level.
+- Fixed the logic for swapped entrances.
+
+### Party
+- **Gear and stats** for each party member in the Party panel (📊 Stats, off by default: not allowed in races).
+- **🎓 Training** (off by default): a warning as a boss fight starts if anyone is too low a level to survive its hardest hit.
+
 ## New in v2.7.0
 
 ### Maps
