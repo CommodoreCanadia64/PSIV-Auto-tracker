@@ -1,5 +1,12 @@
 Auto-tracker for the Phantasy Star IV "Profound Distortion" randomizer, for BizHawk or RetroArch.
 
+## New in v3.0.1
+
+### Simpler download
+- **The pictures and maps are now inside the tracker page**, so the Linux download has no `images` or `maps` folders.
+  On Windows they're inside the `.exe` as before. Nothing looks or works differently.
+- Updating on Linux leaves the old `images` and `maps` folders behind. They're unused and safe to delete.
+
 ## New in v3.0.0: live maps
 
 ### Maps that follow you

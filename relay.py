@@ -2528,9 +2528,13 @@ def self_test():
                     ok = True
                     break
         page = urllib.request.urlopen(DASHBOARD_URL, timeout=10)
-        pic = urllib.request.urlopen(DASHBOARD_URL + "images/hydrofoil.png", timeout=10)
+        # a release has its pictures inside index.html; a source copy has the folder
+        if os.path.isdir(os.path.join(BASE_DIR, "images")):
+            pictures_ok = urllib.request.urlopen(DASHBOARD_URL + "images/hydrofoil.png", timeout=10).status == 200
+        else:
+            pictures_ok = b"data:image/png;base64," in page.read()
         print(f"[ SELFTEST ] WebSocket path: {'ok' if ok else 'FAILED'}")
-        ok = ok and sock_ok and file_ok and page.status == 200 and pic.status == 200
+        ok = ok and sock_ok and file_ok and page.status == 200 and pictures_ok
     except Exception as exc:
         print(f"[ SELFTEST ] {exc}")
         ok = False

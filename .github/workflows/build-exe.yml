@@ -25,7 +25,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install pyinstaller -r requirements.txt
+          pip install pyinstaller pillow -r requirements.txt
 
       - name: Stamp the version (the tag; "dev" for other builds, which never offer updates)
         shell: pwsh
@@ -33,12 +33,18 @@ jobs:
           $v = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } else { "dev" }
           Set-Content -NoNewline -Path VERSION -Value $v
 
+      - name: Put every picture and map inside index.html
+        shell: pwsh
+        run: |
+          python single_file.py
+          Copy-Item -Force dist\PSIV-Tracker.html index.html
+
       - name: Build the app (relay + window, dashboard packed inside)
         run: >
           pyinstaller --onefile --noconsole --icon tracker.ico
           --collect-all webview --collect-submodules websockets --hidden-import=flask
           --add-data "index.html;." --add-data "tracker.lua;." --add-data "tracker.ico;." --add-data "VERSION;."
-          --add-data "images;images" --add-data "maps;maps" --add-data "mdplus;mdplus"
+          --add-data "mdplus;mdplus"
           --name "PSIV-Auto-Tracker" relay.py
 
       - name: Self-test the built app
@@ -66,14 +72,26 @@ jobs:
           name: PSIV-Auto-Tracker-Windows
           path: exe
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Put every picture and map inside index.html
+        run: |
+          pip install pillow
+          python single_file.py
+          cp dist/PSIV-Tracker.html index.html
+          cp images/NewRocker-OFL.txt FONT-LICENSE.txt
+          cp maps/dungeon/CREDITS.txt MAP-CREDITS.txt
+
       - name: Pack the downloads
         run: |
           printf '%s' "${GITHUB_REF_NAME}" > VERSION
           mkdir -p out
           pack() { name=$1; shift; mkdir -p "$name"; cp -r "$@" "$name"/; zip -qr "out/$name.zip" "$name"; }
-          docs="tracker.lua README.md RETROARCH.md"
+          docs="tracker.lua README.md RETROARCH.md FONT-LICENSE.txt MAP-CREDITS.txt"
           pack PSIV-Auto-Tracker-Windows exe/PSIV-Auto-Tracker.exe $docs
-          pack PSIV-Auto-Tracker-Linux   relay.py requirements.txt start_linux.sh index.html images maps mdplus tracker.ico tracker.png VERSION $docs
+          pack PSIV-Auto-Tracker-Linux   relay.py requirements.txt start_linux.sh index.html mdplus tracker.ico tracker.png VERSION $docs
           (cd out && sha256sum *.zip > SHA256SUMS.txt)   # the app checks its update download against this
           ls -la out; cat out/SHA256SUMS.txt
 
