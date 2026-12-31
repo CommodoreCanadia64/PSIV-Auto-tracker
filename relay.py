@@ -81,7 +81,8 @@ last_ending         = None     # was the last reading in the ending? (None: unkn
 final_kills         = None     # tracker.lua's count of final boss deaths (None: not sent)
 # For streams: where you are, the party, and run stats. Sent to the page beside the game's flags, not as flags.
 GAME_MODE_BATTLE    = 0x14     # Game_Mode_Index in a battle (GameMode_Battle)
-GAME_MODE_FIELD     = 0x0C     # ... and walking about (GameMode_Field; 8 is loading a map)
+GAME_MODE_FIELD     = 0x0C     # ... and walking about (GameMode_Field)
+GAME_MODE_LOADING   = 0x08     # ... loading a map (GameMode_LoadFieldMap)
 last_game_mode      = None
 current_place       = ""       # the <Place>_Entered flag of the map you're standing in ("" outside / unknown)
 current_world       = ""       # motavia, dezolis, rykros or space: the world you're on ("" at the title / unknown)
@@ -585,15 +586,26 @@ def stream_info(parts, game_mode, party):
 
 last_flags_in_game = [False]
 position_info = None            # {"map", "x", "y", "opened"} for the dungeon maps; None on the title screen
+position_loaded = False          # a load has been seen since the last position sent
+position_held_since = None       # a new map number is waiting for its load
 
 
 def track_position(parts, xy, party, game_mode):
     """Sends the page where you are on the map, apart from the full state: it changes with every step."""
-    global position_info
+    global position_info, position_loaded, position_held_since
+    if game_mode == GAME_MODE_LOADING:
+        position_loaded = True
     # while a room loads, the map number and the position don't belong together yet (the marker would jump), and in
     # a battle you aren't anywhere new: keep the last one
     if game_mode not in (None, GAME_MODE_FIELD) and any(parts[1:102]):
         return
+    # Through a door the map number changes a moment BEFORE the game starts loading, so for that moment it goes with
+    # the old position (or 0, 0). Take a new map once its load has been seen; after 2 s anyway, in case it was missed
+    if game_mode == GAME_MODE_FIELD and position_info and last_map_index != position_info["map"] and not position_loaded:
+        position_held_since = position_held_since or time.time()
+        if time.time() - position_held_since < 2:
+            return
+    position_loaded, position_held_since = False, None
     pos = None
     if any(parts[1:102]) and last_map_index is not None:
         try:
