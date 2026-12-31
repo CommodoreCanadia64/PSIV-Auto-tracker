@@ -20,6 +20,10 @@ Auto-tracker for the Phantasy Star IV "Profound Distortion" randomizer, for BizH
 - **Gear and stats** for each party member in the Party panel (📊 Stats, off by default: not allowed in races).
 - **🎓 Training** (off by default): a warning as a boss fight starts if anyone is too low a level to survive its hardest hit.
 
+### Run log
+- **Each run is saved** to **Documents/PSIV Run Logs**. Open **Runs.html** there to see when each key item and place
+  came, every boss fight, and time spent in battle.
+
 ## New in v2.7.0
 
 ### Maps
